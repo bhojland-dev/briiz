@@ -1,114 +1,128 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
+#include "PanelGeometry.h"
 
+// The editor shows the photorealistic panel (tools/ui/panel.html) as an image. Only what moves is
+// drawn on top of it: knob pointers, the orange value read-outs, switches that are on, the wheels,
+// pressed keys and the preset name. tools/ui/render-assets.js makes the images and PanelGeometry.h.
 namespace briiz::ui
 {
     namespace colours
     {
-        inline const juce::Colour panelTop    { 0xff1b1b1b };
-        inline const juce::Colour panelBottom { 0xff101010 };
-        inline const juce::Colour divider     { 0xff2b2b2b };
-        inline const juce::Colour label       { 0xffededed };
-        inline const juce::Colour accent      { 0xfff39a3b };
-        inline const juce::Colour tick        { 0xffcfcfcf };
-        inline const juce::Colour walnutDark  { 0xff3b2414 };
-        inline const juce::Colour walnutLight { 0xff7a4a2a };
+        inline const juce::Colour label  { 0xffededed };
+        inline const juce::Colour accent { 0xfff39a3b };
     }
 
-    juce::Font labelFont (float height, bool bold = false, float tracking = 0.08f);
+    // Barlow Condensed (embedded). size is a CSS font size: the em size, as in the design.
+    juce::Font panelFont (float size, bool bold, float tracking);
+
+    juce::AffineTransform toTransform (const geometry::Frame&);
+    juce::Path toPath (const geometry::Quad&);
 
     class LookAndFeel : public juce::LookAndFeel_V4
     {
     public:
         LookAndFeel();
-        void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos,
-                               float startAngle, float endAngle, juce::Slider&) override;
-        void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos,
-                               float maxPos, juce::Slider::SliderStyle, juce::Slider&) override;
-        juce::Font getSliderPopupFont (juce::Slider&) override { return labelFont (15.0f, true, 0.04f); }
+        juce::Font getSliderPopupFont (juce::Slider&) override { return panelFont (14.0f, true, 0.04f); }
         int getSliderPopupPlacement (juce::Slider&) override;
         void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
-        juce::Font getComboBoxFont (juce::ComboBox&) override { return labelFont (15.0f, true, 0.06f); }
-        juce::Font getPopupMenuFont() override { return labelFont (16.0f, true, 0.04f); }
+        juce::Font getComboBoxFont (juce::ComboBox&) override;
         void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
+        juce::Font getPopupMenuFont() override { return panelFont (15.0f, true, 0.04f); }
     };
 
-    // Rotary control with its name (and optionally its value) printed underneath.
-    class Knob : public juce::Component
+    // An invisible rotary control over a knob in the image; it paints only the knob's pointer.
+    class Knob : public juce::Slider
     {
     public:
-        Knob (juce::AudioProcessorValueTreeState&, const juce::String& paramID, const juce::String& label,
-              bool showValue, juce::Component* popupParent);
+        Knob (juce::AudioProcessorValueTreeState&, const geometry::Knob&);
         void paint (juce::Graphics&) override;
-        void resized() override;
+
+        const geometry::Knob& geo;
+        juce::RangedAudioParameter* const param;
 
     private:
-        juce::Slider slider;
-        juce::String label;
-        bool showValue;
-        juce::RangedAudioParameter* param = nullptr;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
     };
 
-    // Two-position rocker switch in the panel's blue / orange / white.
-    class Rocker : public juce::Button
+    // A rocker switch: the image shows it off; when on, its "on" picture is drawn over it.
+    class Switch : public juce::Button
     {
     public:
-        enum class Tint { blue, orange, white };
-        Rocker (juce::AudioProcessorValueTreeState&, const juce::String& paramID, Tint);
+        Switch (juce::AudioProcessorValueTreeState&, const geometry::Switch&);
         void paintButton (juce::Graphics&, bool over, bool down) override;
 
     private:
-        Tint tint;
+        juce::Image onImage;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> attachment;
     };
 
-    // Pitch / modulation wheel. The pitch wheel springs back to centre.
+    // Pitch / modulation wheel. The ribs and the index mark move with the value; the pitch wheel
+    // springs back to the centre.
     class Wheel : public juce::Slider
     {
     public:
-        explicit Wheel (bool springBack);
+        Wheel (const geometry::Wheel&, bool springBack);
+        void paint (juce::Graphics&) override;
+        bool hitTest (int x, int y) override;
         void mouseUp (const juce::MouseEvent&) override;
 
     private:
-        bool springBack;
+        const geometry::Wheel& geo;
+        const bool springBack;
+        juce::Path face;   // in local coordinates
     };
 
-    // The full instrument at its design size (1440 x 640); the editor scales it.
+    // The keyboard, C2 to C6, played with the mouse; keys held via MIDI light up too.
+    class Keys : public juce::Component, private juce::Timer
+    {
+    public:
+        explicit Keys (juce::MidiKeyboardState&);
+        void paint (juce::Graphics&) override;
+        bool hitTest (int x, int y) override { return noteAt ({ (float) x, (float) y }) >= 0; }
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
+        void mouseUp (const juce::MouseEvent&) override;
+
+        static constexpr int numKeys = 49;
+
+    private:
+        void timerCallback() override;
+        int noteAt (juce::Point<float>) const;
+        float velocityAt (int note, juce::Point<float>) const;
+        void play (int note, juce::Point<float>);
+
+        juce::MidiKeyboardState& state;
+        std::array<juce::Path, numKeys> keys;    // index = note - lowest, local coordinates
+        std::array<bool, numKeys> black {};
+        std::array<bool, numKeys> lit {};
+        int mouseNote = -1;
+    };
+
+    // The whole instrument at its design size; the editor scales it.
     class Panel : public juce::Component
     {
     public:
-        static constexpr int designWidth = 1440, designHeight = 640;
+        static constexpr int designWidth = (int) geometry::width, designHeight = (int) geometry::height;
 
         explicit Panel (BriizProcessor&);
         ~Panel() override;
         void paint (juce::Graphics&) override;
-        void resized() override {}
         void refreshPreset();
 
     private:
-        struct Text { juce::String text; juce::Rectangle<float> area; juce::Colour colour; float size; bool bold; juce::Justification just; };
-
-        Knob& knob (const char* id, const juce::String& label, int x, int y, bool showValue = false);
-        Rocker& rocker (const char* id, Rocker::Tint, int x, int y, const juce::String& label = {});
-        void text (const juce::String& t, juce::Rectangle<float> area, juce::Colour c, float size, bool bold = true,
-                   juce::Justification j = juce::Justification::centred);
-
-        void paintWood (juce::Graphics&, juce::Rectangle<float>, bool leftSide);
-        void paintNamePlate (juce::Graphics&, juce::Rectangle<float>);
+        juce::Rectangle<int> valueArea (const geometry::Knob&) const;
 
         BriizProcessor& proc;
         LookAndFeel lnf;
+        juce::Image background;
         std::vector<std::unique_ptr<Knob>> knobs;
-        std::vector<std::unique_ptr<Rocker>> rockers;
-        std::vector<Text> texts;
-
-        Wheel pitchWheel { true }, modWheel { false };
+        std::vector<std::unique_ptr<Switch>> switches;
+        Wheel pitchWheel { geometry::wheels[0], true }, modWheel { geometry::wheels[1], false };
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> modWheelAttachment;
-        juce::MidiKeyboardComponent keyboard;
+        Keys keys;
         juce::ComboBox presets;
-        std::unique_ptr<juce::Drawable> wordmark;
         int shownProgram = -1;
     };
 }

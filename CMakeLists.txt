@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Briiz VERSION 0.1.1 LANGUAGES C CXX)
+project(Briiz VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -41,9 +41,13 @@ juce_add_plugin(Briiz
   VST3_CATEGORIES Instrument Synth Mono
   AU_MAIN_TYPE kAudioUnitType_MusicDevice)
 
+# Panel images made by tools/ui/render-assets.js.
+file(GLOB BRIIZ_UI_IMAGES CONFIGURE_DEPENDS Resources/UI/*.jpg Resources/UI/*.png)
+
 juce_add_binary_data(BriizData SOURCES
   Resources/Fonts/BarlowCondensed-SemiBold.ttf
-  Resources/Fonts/BarlowCondensed-Bold.ttf)
+  Resources/Fonts/BarlowCondensed-Bold.ttf
+  ${BRIIZ_UI_IMAGES})
 
 target_sources(Briiz PRIVATE
   Source/PluginProcessor.cpp
