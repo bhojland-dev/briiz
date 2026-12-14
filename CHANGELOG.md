@@ -1,5 +1,10 @@
 # Ændringer
 
+## 0.3.0
+- Nyt udseende: hele synthen ses lidt skråt forfra, som på et foto, med træsiden synlig til venstre.
+- Tangenterne er i 3D og går helt ud til forkanten. De forsvinder ind under navneskiltet ved en mørk filtkant, og der er intet træ foran dem.
+- Pitch- og mod-hjulet stikker op af deres huller.
+
 ## 0.2.1
 - Rettet: at skifte preset i menuen slog ikke igennem på lyden i en DAW. Nu får DAW'en besked om skiftet.
 

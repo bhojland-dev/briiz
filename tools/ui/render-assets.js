@@ -1,4 +1,4 @@
-// Renders the photorealistic panel (panel.html, the v0.3 design) into the images and the
+// Renders the photorealistic panel (panel.html, the v0.5 design) into the images and the
 // geometry the plugin's editor draws from:
 //   Resources/UI/panel.jpg          everything that never moves (knob pointers, value texts,
 //                                   preset name hidden; every switch off)
@@ -47,15 +47,28 @@ const ROCKERS = {
   await page.waitForTimeout(400);
 
   const geo = await page.evaluate(({ PAD }) => {
-    const container = document.querySelector('[data-dc-tpl="20"]');
+    const column = [...document.querySelectorAll('div')].find(d => /rotateY\(/.test(d.style.transform));
+    const container = column.parentElement;   // scale(.86) and the camera (perspective)
     const scale = parseFloat(getComputedStyle(container).transform.split('(')[1]) || 1;
 
     // Bounding box of the whole instrument, as drawn (3D included), plus a margin.
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+    const clipped = [...container.querySelectorAll('*')].filter(el => getComputedStyle(el).clipPath.startsWith('polygon('));
     for (const el of container.querySelectorAll('*')) {
+      if (el === column || clipped.some(c => c.contains(el))) continue;   // the turned box itself draws nothing
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
-      x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom);
+      grow(r.left, r.top); grow(r.right, r.bottom);
+    }
+    for (const el of clipped) {                 // its outline, as drawn
+      const pts = getComputedStyle(el).clipPath.slice(8, -1).split(',').map(p => p.trim().split(/\s+/).map(parseFloat));
+      for (const [x, y] of pts) {
+        const m = document.createElement('i');
+        m.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:0;height:0`;
+        el.appendChild(m); const r = m.getBoundingClientRect(); m.remove();
+        grow(r.left, r.top);
+      }
     }
     const crop = { x: Math.floor(x0 - PAD), y: Math.floor(y0 - PAD) };
     crop.w = Math.ceil(x1 + PAD) - crop.x;
@@ -73,6 +86,23 @@ const ROCKERS = {
       m.remove();
       if (wasStatic) el.style.position = '';
       return [r.left + r.width / 2 - crop.x, r.top + r.height / 2 - crop.y];
+    };
+    const projZ = (el, x, y, z) => {
+      const m = document.createElement('i');
+      m.style.cssText = `position:absolute;left:${x - 0.5}px;top:${y - 0.5}px;width:1px;height:1px;margin:0;padding:0;border:0;transform:translateZ(${z}px)`;
+      el.appendChild(m);
+      const r = m.getBoundingClientRect();
+      m.remove();
+      return [r.left + r.width / 2 - crop.x, r.top + r.height / 2 - crop.y];
+    };
+    // Convex hull (monotone chain), clockwise on screen.
+    const hull = pts => {
+      const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const lower = [], upper = [];
+      for (const q of p) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop(); lower.push(q); }
+      for (const q of p.reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop(); upper.push(q); }
+      return lower.slice(0, -1).concat(upper.slice(0, -1));
     };
     // An affine frame: origin, and where one local pixel along x and along y goes.
     const frame = (el, ox, oy) => {
@@ -106,23 +136,32 @@ const ROCKERS = {
     // A quad: the four corners of an element's box (or of a part of it) as drawn.
     const quad = (el, x, y, w, h) => [proj(el, x, y), proj(el, x + w, y), proj(el, x + w, y + h), proj(el, x, y + h)];
 
-    // Wheels lie in the keyboard's plane: the ribbed face (the padding box) as a quad, plus its frame.
-    const wheels = [...document.querySelectorAll('[data-dc-tpl="271"]')].map(w => ({
-      quad: quad(w, 0, 0, w.clientWidth, w.clientHeight), frame: frame(w, 0, 0), w: w.clientWidth, h: w.clientHeight,
-    }));
+    // Wheels: the ribbed top of each drum (it stands up out of its slot) as a quad, plus its frame.
+    const wheels = ['PITCH', 'MOD'].map(name => {
+      const cell = [...document.querySelectorAll('.cell')].find(c => [...c.children].some(e => e.classList.contains('lbl') && e.textContent.trim() === name));
+      const w = [...cell.querySelectorAll('div')].find(d => /translateZ/.test(d.style.transform));
+      return { quad: quad(w, 0, 0, w.offsetWidth, w.offsetHeight), frame: frame(w, 0, 0), w: w.offsetWidth, h: w.offsetHeight };
+    });
 
     const kb = document.querySelector('[aria-label^="Tastatur"]');
     const keyEls = [...kb.children].filter(e => e.getBoundingClientRect().width > 0);
     const keyQuad = e => quad(e, 0, 0, e.offsetWidth, e.offsetHeight);
-    const white = keyEls.filter(e => getComputedStyle(e).position !== 'absolute').map(keyQuad);
-    const black = keyEls.filter(e => getComputedStyle(e).position === 'absolute').map(keyQuad);
+    const front = e => [...e.children].find(c => /rotateX\(-90deg\)/.test(c.style.transform));
+    const whiteEls = keyEls.filter(e => getComputedStyle(e).position !== 'absolute');
+    const white = whiteEls.map(keyQuad);
+    const whiteFronts = whiteEls.map(e => { const f = front(e); return quad(f, 0, 0, f.offsetWidth, f.offsetHeight); });
+    const black = keyEls.filter(e => getComputedStyle(e).position === 'absolute').map(e => {
+      const w = e.offsetWidth, h = e.offsetHeight, depth = front(e).offsetHeight;
+      const corners = [[0, 0], [w, 0], [w, h], [0, h]];
+      return hull(corners.map(([x, y]) => proj(e, x, y)).concat(corners.map(([x, y]) => projZ(e, x, y, -depth))));
+    });
 
     const presetBox = [...document.querySelectorAll('label')].find(l => l.textContent.includes('Classic Bass'));
     const pcs = getComputedStyle(presetBox);
-    const preset = { rect: rel(presetBox.getBoundingClientRect()), size: parseFloat(pcs.fontSize) * scale,
-                     padding: parseFloat(pcs.paddingLeft) * scale, colour: pcs.color };
+    const preset = { rect: rel(presetBox.getBoundingClientRect()), size: parseFloat(pcs.fontSize),
+                     text: frame(presetBox, parseFloat(pcs.paddingLeft), presetBox.clientHeight / 2), colour: pcs.color };
 
-    return { scale, crop, knobs, rockers, wheels, white, black, preset };
+    return { scale, crop, knobs, rockers, wheels, white, whiteFronts, black, preset };
   }, { PAD });
 
   // ---- check the design still matches the parameter list
@@ -149,10 +188,25 @@ const ROCKERS = {
     const presetBox = [...document.querySelectorAll('label')].find(l => l.textContent.includes('Classic Bass'));
     for (const n of presetBox.childNodes) if (n.nodeType === Node.TEXT_NODE) n.textContent = '';
   }, legends);
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(300);
   fs.mkdirSync(outImages, { recursive: true });
-  const clip = { x: geo.crop.x, y: geo.crop.y, width: geo.crop.w, height: geo.crop.h };
-  await page.screenshot({ path: path.join(outImages, 'panel.jpg'), type: 'jpeg', quality: 90, clip });
+
+  // Screenshots are always of the whole page, cut afterwards: with a clip, Chromium leaves parts of
+  // the turned (3D) instrument out.
+  const cutter = await browser.newPage();
+  const cut = async (png, r, type, quality) => Buffer.from(await cutter.evaluate(async ({ b64, r, type, quality }) => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + b64;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = r.w; c.height = r.h;
+    c.getContext('2d').drawImage(img, -r.x, -r.y);
+    return c.toDataURL(type, quality).split(',')[1];
+  }, { b64: png.toString('base64'), r, type, quality }), 'base64');
+  const device = r => ({ x: Math.round(r.x * DPR), y: Math.round(r.y * DPR), w: Math.round(r.w * DPR), h: Math.round(r.h * DPR) });
+
+  const whole = await page.screenshot({ type: 'png' });
+  fs.writeFileSync(path.join(outImages, 'panel.jpg'), await cut(whole, device(geo.crop), 'image/jpeg', 0.9));
 
   // ---- each switch on, one at a time, cropped tightly to the switch
   for (const [i, r] of geo.rockers.entries()) {
@@ -161,8 +215,10 @@ const ROCKERS = {
     box.h = Math.ceil(r.rect.y + r.rect.h) + 1 - box.y;
     r.crop = box;
     await page.evaluate(i => document.querySelectorAll('.rocker')[i].classList.add('on'), i);
-    await page.screenshot({ path: path.join(outImages, `rocker-${r.param}.png`),
-                            clip: { x: geo.crop.x + box.x, y: geo.crop.y + box.y, width: box.w, height: box.h } });
+    await page.waitForTimeout(100);
+    const shot = await page.screenshot({ type: 'png' });
+    fs.writeFileSync(path.join(outImages, `rocker-${r.param}.png`),
+                     await cut(shot, device({ x: geo.crop.x + box.x, y: geo.crop.y + box.y, w: box.w, h: box.h }), 'image/png'));
     await page.evaluate(i => document.querySelectorAll('.rocker')[i].classList.remove('on'), i);
   }
   await browser.close();
@@ -228,18 +284,25 @@ namespace briiz::ui::geometry
 ${geo.wheels.map(w => `        { ${quadStr(w.quad)}, ${frameStr(w.frame)} },`).join('\n')}
     };
 
-    // Keyboard, C2 (MIDI 36) to C6 (MIDI 84).
+    // Keyboard, C2 (MIDI 36) to C6 (MIDI 84). White keys: the top and the front face.
+    // Black keys stand up above the white ones: their whole outline (top, front and sides).
     inline constexpr int lowestNote = 36;
     inline constexpr Quad whiteKeys[] {
 ${geo.white.map(q => '        ' + quadStr(q) + ',').join('\n')}
     };
-    inline constexpr Quad blackKeys[] {
-${geo.black.map(q => '        ' + quadStr(q) + ',').join('\n')}
+    inline constexpr Quad whiteKeyFronts[] {
+${geo.whiteFronts.map(q => '        ' + quadStr(q) + ',').join('\n')}
+    };
+    struct Point { float x, y; };
+    struct Outline { int size; Point points[8]; };
+    inline constexpr Outline blackKeys[] {
+${geo.black.map(o => `        { ${o.length}, { ${o.map(p => `{ ${f(p[0])}, ${f(p[1])} }`).join(', ')} } },`).join('\n')}
     };
 
-    // Preset name in the name plate.
+    // Preset name in the name plate: the box you click, and where the text starts (left end, middle).
     inline constexpr Rect presetBox ${rect(geo.preset.rect)};
-    inline constexpr float presetTextSize = ${f(geo.preset.size)}, presetPadding = ${f(geo.preset.padding)};
+    inline constexpr Frame presetText ${frameStr(geo.preset.text)};
+    inline constexpr float presetTextSize = ${f(geo.preset.size)};
     inline constexpr unsigned int presetColour = ${colour(geo.preset.colour)};
 }
 `;

@@ -19,6 +19,7 @@ namespace briiz::ui
 
     juce::AffineTransform toTransform (const geometry::Frame&);
     juce::Path toPath (const geometry::Quad&);
+    juce::Path toPath (const geometry::Outline&);
 
     class LookAndFeel : public juce::LookAndFeel_V4
     {
@@ -78,7 +79,7 @@ namespace briiz::ui
     class Keys : public juce::Component, private juce::Timer
     {
     public:
-        explicit Keys (juce::MidiKeyboardState&);
+        Keys (juce::MidiKeyboardState&, const juce::Image& panelImage);
         void paint (juce::Graphics&) override;
         bool hitTest (int x, int y) override { return noteAt ({ (float) x, (float) y }) >= 0; }
         void mouseDown (const juce::MouseEvent&) override;
@@ -94,6 +95,7 @@ namespace briiz::ui
         void play (int note, juce::Point<float>);
 
         juce::MidiKeyboardState& state;
+        const juce::Image& backdrop;             // the panel image, to put black keys back on top
         std::array<juce::Path, numKeys> keys;    // index = note - lowest, local coordinates
         std::array<bool, numKeys> black {};
         std::array<bool, numKeys> lit {};
@@ -113,6 +115,7 @@ namespace briiz::ui
 
     private:
         juce::Rectangle<int> valueArea (const geometry::Knob&) const;
+        juce::Rectangle<int> presetArea() const;
 
         BriizProcessor& proc;
         LookAndFeel lnf;

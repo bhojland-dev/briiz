@@ -4,7 +4,7 @@ Pluginets panel er et billede af designet, plus det der bevæger sig, tegnet ove
 (`Source/PluginEditor.cpp`): knappernes visere, de orange værdier, kontakter der er tændt,
 hjulene, nedtrykkede tangenter og preset-navnet.
 
-- `panel.html` er et statisk øjebliksbillede af v0.3-designet (tavlen *Version03* på
+- `panel.html` er et statisk øjebliksbillede af v0.5-designet (tavlen *Version05* på
   design-lærredet), uden scripts og med skrifterne fra `Resources/Fonts`.
 - `render-assets.js` åbner det i Chromium og laver
   - `Resources/UI/panel.jpg` (alt der står stille, i 3x opløsning),
@@ -20,3 +20,6 @@ node tools/ui/render-assets.js
 
 `make-static.py` laver `panel.html` ud fra tavlens gengivne DOM. `BarlowCondensed-Medium.ttf`
 (OFL, se `OFL.txt`) bruges kun til gengivelsen.
+
+Skærmbilleder tages altid af hele siden og klippes bagefter. Med et udsnit (`clip`) udelader
+Chromium dele af det drejede 3D-instrument.

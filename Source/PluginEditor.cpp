@@ -69,13 +69,23 @@ juce::Path toPath (const geometry::Quad& q)
     return p;
 }
 
+juce::Path toPath (const geometry::Outline& o)
+{
+    juce::Path p;
+    p.startNewSubPath (o.points[0].x, o.points[0].y);
+    for (int i = 1; i < o.size; ++i)
+        p.lineTo (o.points[i].x, o.points[i].y);
+    p.closeSubPath();
+    return p;
+}
+
 // ============================================================================ look and feel
 LookAndFeel::LookAndFeel()
 {
     setColour (juce::BubbleComponent::backgroundColourId, juce::Colour (0xf0101010));
     setColour (juce::BubbleComponent::outlineColourId, colours::accent);
     setColour (juce::TooltipWindow::textColourId, colours::label);
-    setColour (juce::ComboBox::textColourId, juce::Colour (geometry::presetColour));
+    setColour (juce::ComboBox::textColourId, juce::Colours::transparentBlack);   // the panel draws the name
     setColour (juce::ComboBox::backgroundColourId, juce::Colours::transparentBlack);
     setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
     setColour (juce::ComboBox::focusedOutlineColourId, juce::Colours::transparentBlack);
@@ -108,10 +118,9 @@ juce::Font LookAndFeel::getComboBoxFont (juce::ComboBox&)
 
 void LookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
-    const int pad = juce::roundToInt (geometry::presetPadding);
-    label.setBounds (pad, 0, box.getWidth() - pad - 22, box.getHeight());
+    // The name itself is drawn by the panel, turned with the name plate; the label only takes clicks.
+    label.setBounds (box.getLocalBounds());
     label.setBorderSize ({});
-    label.setJustificationType (juce::Justification::centredLeft);
     label.setFont (getComboBoxFont (box));
 }
 
@@ -246,7 +255,7 @@ void Wheel::mouseUp (const juce::MouseEvent& e)
 }
 
 // ============================================================================ keys
-Keys::Keys (juce::MidiKeyboardState& s) : state (s)
+Keys::Keys (juce::MidiKeyboardState& s, const juce::Image& panelImage) : state (s), backdrop (panelImage)
 {
     juce::Rectangle<float> area;
     int white = 0, blackIndex = 0;
@@ -254,9 +263,18 @@ Keys::Keys (juce::MidiKeyboardState& s) : state (s)
     {
         static constexpr bool isBlack[12] { false, true, false, true, false, false, true, false, true, false, true, false };
         black[(size_t) i] = isBlack[i % 12];
-        const auto& q = black[(size_t) i] ? geometry::blackKeys[blackIndex++] : geometry::whiteKeys[white++];
-        keys[(size_t) i] = toPath (q);
-        area = area.isEmpty() ? boundsOf (q) : area.getUnion (boundsOf (q));
+        auto& key = keys[(size_t) i];
+        if (black[(size_t) i])
+        {
+            key = toPath (geometry::blackKeys[blackIndex++]);
+        }
+        else
+        {
+            key = toPath (geometry::whiteKeys[white]);           // top
+            key.addPath (toPath (geometry::whiteKeyFronts[white])); // and front face
+            ++white;
+        }
+        area = area.isEmpty() ? key.getBounds() : area.getUnion (key.getBounds());
     }
     jassert (white == 29 && blackIndex == 20);
 
@@ -314,36 +332,48 @@ void Keys::timerCallback()
 
 void Keys::paint (juce::Graphics& g)
 {
-    for (int pass = 0; pass < 2; ++pass)
+    bool anyWhite = false;
+    for (int i = 0; i < numKeys; ++i)
     {
-        for (int i = 0; i < numKeys; ++i)
+        if (! lit[(size_t) i] || black[(size_t) i])
+            continue;
+        // A pressed key dips under the name plate's shadow and picks up the accent colour.
+        const auto& key = keys[(size_t) i];
+        const auto r = key.getBounds();
+        juce::ColourGradient dip (juce::Colours::black.withAlpha (0.30f), 0.0f, r.getY(),
+                                  juce::Colours::black.withAlpha (0.06f), 0.0f, r.getBottom(), false);
+        g.setGradientFill (dip);
+        g.fillPath (key);
+        g.setColour (colours::accent.withAlpha (0.16f));
+        g.fillPath (key);
+        anyWhite = true;
+    }
+
+    // The black keys stand above the white ones: put them back over any white key's shading.
+    const auto clip = g.getClipBounds().toFloat();
+    for (int i = 0; i < numKeys; ++i)
+    {
+        const auto& key = keys[(size_t) i];
+        if (! black[(size_t) i] || ! key.getBounds().intersects (clip))
+            continue;
+        if (anyWhite)
         {
-            if (! lit[(size_t) i] || black[(size_t) i] != (pass == 1))
-                continue;
-            const auto& key = keys[(size_t) i];
-            const auto r = key.getBounds();
-            if (black[(size_t) i])
-            {
-                g.setColour (colours::accent.withAlpha (0.38f));
-                g.fillPath (key);
-            }
-            else
-            {
-                // A pressed key dips under the key bed's shadow and picks up the accent colour.
-                juce::ColourGradient dip (juce::Colours::black.withAlpha (0.30f), 0.0f, r.getY(),
-                                          juce::Colours::black.withAlpha (0.06f), 0.0f, r.getBottom(), false);
-                g.setGradientFill (dip);
-                g.fillPath (key);
-                g.setColour (colours::accent.withAlpha (0.16f));
-                g.fillPath (key);
-            }
+            juce::Graphics::ScopedSaveState saved (g);
+            g.reduceClipRegion (key);
+            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+            g.drawImage (backdrop, juce::Rectangle<float> ((float) -getX(), (float) -getY(), geometry::width, geometry::height));
+        }
+        if (lit[(size_t) i])
+        {
+            g.setColour (colours::accent.withAlpha (0.38f));
+            g.fillPath (key);
         }
     }
 }
 
 // ============================================================================ panel
 Panel::Panel (BriizProcessor& p)
-    : proc (p), background (loadImage ("panel.jpg")), keys (p.keyboardState)
+    : proc (p), background (loadImage ("panel.jpg")), keys (p.keyboardState, background)
 {
     setLookAndFeel (&lnf);
     setSize (designWidth, designHeight);
@@ -388,6 +418,7 @@ Panel::Panel (BriizProcessor& p)
         if (idx >= 0 && idx != proc.getCurrentProgram())
             proc.setCurrentProgram (idx);
         shownProgram = idx;
+        repaint (presetArea());
     };
     addAndMakeVisible (presets);
 
@@ -414,7 +445,13 @@ void Panel::refreshPreset()
     {
         shownProgram = current;
         presets.setSelectedItemIndex (current, juce::dontSendNotification);
+        repaint (presetArea());
     }
+}
+
+juce::Rectangle<int> Panel::presetArea() const
+{
+    return toInt (geometry::presetBox).expanded (4);
 }
 
 void Panel::paint (juce::Graphics& g)
@@ -435,6 +472,17 @@ void Panel::paint (juce::Graphics& g)
         g.drawText (knob->param->getCurrentValueAsText().toUpperCase(),
                     juce::Rectangle<float> (-48.0f, -k.valueSize * 0.5f, 96.0f, k.valueSize),
                     juce::Justification::centred, false);
+    }
+
+    // The preset's name, in the name plate's perspective.
+    {
+        juce::Graphics::ScopedSaveState saved (g);
+        g.addTransform (toTransform (geometry::presetText));
+        g.setColour (juce::Colour (geometry::presetColour));
+        g.setFont (panelFont (geometry::presetTextSize, true, 0.0f));
+        const float h = geometry::presetTextSize * 1.4f;
+        g.drawText (presets.getText(), juce::Rectangle<float> (0.0f, -h * 0.5f, 160.0f, h),
+                    juce::Justification::centredLeft, true);
     }
 }
 }
