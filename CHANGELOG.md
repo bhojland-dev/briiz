@@ -1,5 +1,8 @@
 # Ændringer
 
+## 0.2.1
+- Rettet: at skifte preset i menuen slog ikke igennem på lyden i en DAW. Nu får DAW'en besked om skiftet.
+
 ## 0.2.0
 - Fotorealistisk panel: vippet i 3D med valnød, børstet metal og 3D-knapper.
 - Nyt app-ikon.

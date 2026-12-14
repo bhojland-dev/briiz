@@ -49,6 +49,11 @@ void BriizProcessor::setCurrentProgram (int index)
         return;
     currentProgram = index;
     briiz::applyPreset (state, index);
+
+    // Tell the host the program changed. Without this a VST3 host keeps its own "Program"
+    // parameter at the old value and can switch the sound back, and an AU host keeps showing
+    // (and restoring) the old preset.
+    updateHostDisplay (ChangeDetails().withProgramChanged (true));
 }
 
 const juce::String BriizProcessor::getProgramName (int index)

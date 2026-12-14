@@ -89,12 +89,26 @@ void applyPreset (juce::AudioProcessorValueTreeState& state, int index)
     if (! juce::isPositiveAndBelow (index, (int) presets.size()))
         return;
 
-    for (auto* p : state.processor.getParameters())
-        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
-            rp->setValueNotifyingHost (rp->getDefaultValue());
+    // Each change is wrapped in a gesture, as a DAW expects for changes that come from the
+    // plug-in itself (some hosts ignore a bare value change).
+    auto set = [] (juce::RangedAudioParameter& rp, float normalised)
+    {
+        rp.beginChangeGesture();
+        rp.setValueNotifyingHost (normalised);
+        rp.endChangeGesture();
+    };
 
-    for (const auto& [id, value] : presets[(size_t) index].values)
-        if (auto* rp = state.getParameter (id))
-            rp->setValueNotifyingHost (rp->convertTo0to1 (value));
+    const auto& values = presets[(size_t) index].values;
+    for (auto* p : state.processor.getParameters())
+    {
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+        {
+            float target = rp->getDefaultValue();
+            for (const auto& [id, value] : values)
+                if (rp->getParameterID() == id)
+                    target = rp->convertTo0to1 (value);
+            set (*rp, target);
+        }
+    }
 }
 }
