@@ -27,7 +27,7 @@ namespace briiz::ui
         void drawLinearSlider (juce::Graphics&, int x, int y, int w, int h, float pos, float minPos,
                                float maxPos, juce::Slider::SliderStyle, juce::Slider&) override;
         juce::Font getSliderPopupFont (juce::Slider&) override { return labelFont (15.0f, true, 0.04f); }
-        int getSliderPopupPlacement (juce::Slider&) override { return juce::BubbleComponent::above; }
+        int getSliderPopupPlacement (juce::Slider&) override;
         void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
         juce::Font getComboBoxFont (juce::ComboBox&) override { return labelFont (15.0f, true, 0.06f); }
         juce::Font getPopupMenuFont() override { return labelFont (16.0f, true, 0.04f); }

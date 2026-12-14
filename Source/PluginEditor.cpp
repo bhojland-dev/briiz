@@ -166,6 +166,17 @@ void LookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
     label.setFont (getComboBoxFont (box));
 }
 
+int LookAndFeel::getSliderPopupPlacement (juce::Slider& s)
+{
+    // The value bubble normally sits above the knob. Knobs in the top row have no room for it
+    // there (it would be drawn outside the window), so their bubble goes below instead.
+    if (auto* panel = s.findParentComponentOfClass<Panel>())
+        if (panel->getLocalArea (&s, s.getLocalBounds()).getY() < 60)
+            return juce::BubbleComponent::below;
+
+    return juce::BubbleComponent::above;
+}
+
 // ============================================================================ knob
 Knob::Knob (juce::AudioProcessorValueTreeState& state, const juce::String& paramID, const juce::String& labelText,
             bool shouldShowValue, juce::Component* popupParent)
