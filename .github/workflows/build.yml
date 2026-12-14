@@ -1,0 +1,105 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Sound engine tests (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build render test
+        run: cmake --build build --target BriizRenderTest
+      - name: Run render test
+        run: ./build/BriizRenderTest_artefacts/Release/BriizRenderTest briiz-demo.wav
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Briiz-demo-audio
+          path: briiz-demo.wav
+
+  macos:
+    name: macOS (AU + VST3 + Standalone)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (universal arm64 + x86_64)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBRIIZ_BUILD_TESTS=OFF -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Ad-hoc sign
+        run: |
+          cd build/Briiz_artefacts/Release
+          codesign --force --deep --sign - AU/Briiz.component
+          codesign --force --deep --sign - VST3/Briiz.vst3
+          codesign --force --deep --sign - Standalone/Briiz.app
+      - name: Validate Audio Unit (auval)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R build/Briiz_artefacts/Release/AU/Briiz.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -a | grep -i briiz || true
+          auval -strict -v aumu Brzm Brz1
+      - name: Package
+        run: |
+          mkdir -p dist/Briiz
+          cp -R build/Briiz_artefacts/Release/AU/Briiz.component dist/Briiz/
+          cp -R build/Briiz_artefacts/Release/VST3/Briiz.vst3 dist/Briiz/
+          cp -R build/Briiz_artefacts/Release/Standalone/Briiz.app dist/Briiz/
+          cp INSTALL.md dist/Briiz/
+          cd dist && ditto -c -k --sequesterRsrc --keepParent Briiz ../Briiz-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Briiz-macOS
+          path: Briiz-macOS.zip
+
+  windows:
+    name: Windows (VST3 + Standalone)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DBRIIZ_BUILD_TESTS=OFF
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/Briiz | Out-Null
+          Copy-Item -Recurse build/Briiz_artefacts/Release/VST3/Briiz.vst3 dist/Briiz/
+          Copy-Item build/Briiz_artefacts/Release/Standalone/Briiz.exe dist/Briiz/
+          Copy-Item INSTALL.md dist/Briiz/
+          Compress-Archive -Path dist/Briiz -DestinationPath Briiz-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Briiz-Windows
+          path: Briiz-Windows.zip
+
+  release:
+    name: Publish release (tags only)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, macos, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/Briiz-macOS/Briiz-macOS.zip
+            artifacts/Briiz-Windows/Briiz-Windows.zip
