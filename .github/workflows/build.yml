@@ -57,6 +57,7 @@ jobs:
     needs: [macos]
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -65,3 +66,21 @@ jobs:
           files: |
             artifacts/Briiz-macOS/Briiz-Installer.pkg
             artifacts/Briiz-macOS/INSTALL.md
+      # The public download page (github.com/bhojland-dev/briiz-download): the installer as the
+      # latest release, so .../releases/latest/download/Briiz-Installer.pkg always gets the newest.
+      # The release text is the tag's message (git tag -a v1.2.3 -m "What's new").
+      - name: Publish to the public download page
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::DOWNLOAD_REPO_TOKEN is not set, so the download page was not updated"
+            exit 0
+          fi
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          NOTES=$(git for-each-ref "refs/tags/$TAG" --format='%(contents)')
+          printf '%s\n\nHent **Briiz-Installer.pkg** nedenfor. Vejledning: https://github.com/bhojland-dev/briiz-download#readme\n' \
+            "${NOTES:-Briiz ${TAG#v}}" > notes.md
+          gh release create "$TAG" artifacts/Briiz-macOS/Briiz-Installer.pkg \
+            --repo bhojland-dev/briiz-download --title "Briiz ${TAG#v}" --notes-file notes.md --latest
