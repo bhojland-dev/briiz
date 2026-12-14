@@ -11,38 +11,21 @@ permissions:
   contents: write
 
 jobs:
-  test:
-    name: Sound engine tests (Linux)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
-            libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-      - name: Build render test
-        run: cmake --build build --target BriizRenderTest
-      - name: Run render test
-        run: ./build/BriizRenderTest_artefacts/Release/BriizRenderTest briiz-demo.wav
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Briiz-demo-audio
-          path: briiz-demo.wav
-
   macos:
-    name: macOS (AU + VST3 + Standalone)
+    name: Build Briiz for Mac (AU + VST3 + app + installer)
     # Intel image: GitHub's arm64 Macs are often queued for long. The build is universal either way.
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Configure (universal arm64 + x86_64)
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBRIIZ_BUILD_TESTS=OFF -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
       - name: Build
         run: cmake --build build --config Release --parallel 4
+      - name: Sound engine tests
+        run: |
+          TEST=$(find build -path '*BriizRenderTest_artefacts*' -type f -perm -u+x -name BriizRenderTest | head -1)
+          "$TEST" briiz-demo.wav
       - name: Ad-hoc sign
         run: |
           cd build/Briiz_artefacts/Release
@@ -71,7 +54,7 @@ jobs:
   release:
     name: Publish release (tags only)
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, macos]
+    needs: [macos]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
