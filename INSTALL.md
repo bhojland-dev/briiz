@@ -1,31 +1,29 @@
-# Installér Briiz
+# Installér Briiz på din Mac
 
-## macOS
-1. Pak `Briiz-macOS.zip` ud.
-2. Kopiér filerne:
-   - `Briiz.component` (AU, til Logic, GarageBand og MainStage) → `~/Library/Audio/Plug-Ins/Components/`
-   - `Briiz.vst3` (Ableton, Bitwig, Cubase, Reaper m.fl.) → `~/Library/Audio/Plug-Ins/VST3/`
-   - `Briiz.app` (standalone) → `Programmer`
-   (Mappen `~/Library` er skjult. I Finder: tryk ⌘⇧G og indsæt stien.)
-3. Pluginet er ikke signeret af Apple, så macOS blokerer det første gang. Åbn Terminal og kør:
-   ```
-   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Briiz.component
-   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Briiz.vst3
-   xattr -dr com.apple.quarantine /Applications/Briiz.app
-   ```
-4. Genstart din DAW. Logic Pro skal måske scanne plugins igen (Indstillinger → Plug-in Manager).
+1. Pak `Briiz-macOS.zip` ud (dobbeltklik) og dobbeltklik på **Briiz-Installer.pkg**.
+2. Første gang siger macOS, at den ikke kan bekræfte udvikleren, fordi Briiz ikke er
+   signeret af Apple. Tryk **OK**, og gør så følgende:
+   - Åbn **Systemindstillinger → Anonymitet & sikkerhed**
+   - Rul ned til beskeden om "Briiz-Installer.pkg" og tryk **Åbn alligevel**
+   - Skriv din adgangskode
+3. Følg installeren: **Fortsæt → Installer**. Under *Tilpas* kan du fravælge AU, VST3 eller appen.
+4. Genstart din DAW og find **Briiz** blandt dine instrumenter.
 
-## Windows
-1. Pak `Briiz-Windows.zip` ud.
-2. Kopiér `Briiz.vst3` til `C:\Program Files\Common Files\VST3\`.
-3. `Briiz.exe` er standalone-versionen og kan køre hvor som helst.
+Installeren lægger filerne her:
+
+| Del | Til | Placering |
+|---|---|---|
+| Audio Unit | Logic Pro, GarageBand, MainStage | `/Library/Audio/Plug-Ins/Components/Briiz.component` |
+| VST3 | Ableton Live, Bitwig, Cubase, Reaper m.fl. | `/Library/Audio/Plug-Ins/VST3/Briiz.vst3` |
+| App | Spil uden DAW | `/Programmer/Briiz.app` |
+
+**Logic Pro finder den ikke?** Åbn *Logic Pro → Indstillinger → Plug-in-manager* og tryk *Nulstil og scan igen*.
+
+**Afinstallér:** slet de tre filer ovenfor.
 
 ---
 
-# Installing Briiz (English)
-
-**macOS:** copy `Briiz.component` to `~/Library/Audio/Plug-Ins/Components/`, `Briiz.vst3` to
-`~/Library/Audio/Plug-Ins/VST3/` and `Briiz.app` to Applications. The plugin is not notarised, so run
-`xattr -dr com.apple.quarantine <path>` on each file once, then restart your DAW.
-
-**Windows:** copy `Briiz.vst3` to `C:\Program Files\Common Files\VST3\`. `Briiz.exe` is the standalone app.
+## English
+Unzip, double-click **Briiz-Installer.pkg**. As Briiz is not signed by Apple, macOS blocks it the first time:
+open **System Settings → Privacy & Security** and click **Open Anyway**. Then click Continue → Install
+and restart your DAW. Files go to `/Library/Audio/Plug-Ins/Components`, `/Library/Audio/Plug-Ins/VST3` and `/Applications`.

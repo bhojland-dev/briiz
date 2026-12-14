@@ -1,14 +1,14 @@
 # Briiz
 
-Monofonisk synthesizer i klassisk 70'er-analog stil som **AU**, **VST3** og **standalone** (macOS og Windows).
+Monofonisk synthesizer i klassisk 70'er-analog stil som **AU**, **VST3** og **standalone** til macOS.
 Arkitekturen følger den klassiske tre-oscillator-monosynth: 3 VCO'er + støj → mixer → 4-polet transistor-ladder-filter → VCA.
 
 ![Briiz](docs/briiz.png)
 
 ## Hent den
 Hvert push til `main` bygges af GitHub Actions. Åbn den seneste kørsel under **Actions → Build** og hent
-`Briiz-macOS` eller `Briiz-Windows` nederst på siden. Når der laves et tag (`v0.1.0`, …), lægges zip-filerne også
-under **Releases**. Se [INSTALL.md](INSTALL.md) for installation.
+`Briiz-macOS` nederst på siden. Den indeholder **Briiz-Installer.pkg**, så du bare skal dobbeltklikke. Når der laves et tag
+(`v0.1.0`, …), lægges zip-filen også under **Releases**. Se [INSTALL.md](INSTALL.md).
 
 ## Sådan virker den
 | Sektion | Kontroller |
