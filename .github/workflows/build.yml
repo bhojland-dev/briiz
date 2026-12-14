@@ -34,7 +34,7 @@ jobs:
 
   macos:
     name: macOS (AU + VST3 + Standalone)
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Configure (universal arm64 + x86_64)
@@ -69,7 +69,7 @@ jobs:
 
   windows:
     name: Windows (VST3 + Standalone)
-    runs-on: windows-2022
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - name: Configure
