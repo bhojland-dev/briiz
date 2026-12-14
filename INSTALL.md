@@ -1,6 +1,6 @@
 # Installér Briiz på din Mac
 
-1. Pak `Briiz-macOS.zip` ud (dobbeltklik) og dobbeltklik på **Briiz-Installer.pkg**.
+1. Pak den hentede zip-fil ud (dobbeltklik) og dobbeltklik på **Briiz-Installer.pkg**.
 2. Første gang siger macOS, at den ikke kan bekræfte udvikleren, fordi Briiz ikke er
    signeret af Apple. Tryk **OK**, og gør så følgende:
    - Åbn **Systemindstillinger → Anonymitet & sikkerhed**
@@ -24,6 +24,6 @@ Installeren lægger filerne her:
 ---
 
 ## English
-Unzip, double-click **Briiz-Installer.pkg**. As Briiz is not signed by Apple, macOS blocks it the first time:
+Unzip the download, double-click **Briiz-Installer.pkg**. As Briiz is not signed by Apple, macOS blocks it the first time:
 open **System Settings → Privacy & Security** and click **Open Anyway**. Then click Continue → Install
 and restart your DAW. Files go to `/Library/Audio/Plug-Ins/Components`, `/Library/Audio/Plug-Ins/VST3` and `/Applications`.

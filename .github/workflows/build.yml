@@ -59,14 +59,14 @@ jobs:
       - name: Build installer (.pkg)
         run: |
           VERSION=$(grep -m1 -E '^project\(Briiz VERSION' CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
-          mkdir -p dist
-          bash installer/macos/build-pkg.sh build/Briiz_artefacts/Release "$VERSION" dist/Briiz-Installer.pkg
-          cp INSTALL.md dist/
-          cd dist && ditto -c -k --sequesterRsrc Briiz-Installer.pkg INSTALL.md ../Briiz-macOS.zip
+          mkdir -p dist/Briiz
+          bash installer/macos/build-pkg.sh build/Briiz_artefacts/Release "$VERSION" dist/Briiz/Briiz-Installer.pkg
+          cp INSTALL.md dist/Briiz/
+      # GitHub zips this folder once: the download holds Briiz-Installer.pkg and INSTALL.md.
       - uses: actions/upload-artifact@v4
         with:
           name: Briiz-macOS
-          path: Briiz-macOS.zip
+          path: dist/Briiz/
 
   release:
     name: Publish release (tags only)
@@ -79,4 +79,6 @@ jobs:
           path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/Briiz-macOS/Briiz-macOS.zip
+          files: |
+            artifacts/Briiz-macOS/Briiz-Installer.pkg
+            artifacts/Briiz-macOS/INSTALL.md
