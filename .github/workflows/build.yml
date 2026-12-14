@@ -3,7 +3,6 @@ name: Build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -51,9 +50,11 @@ jobs:
           name: Briiz-macOS
           path: dist/Briiz/
 
-  release:
-    name: Publish release (tags only)
-    if: startsWith(github.ref, 'refs/tags/v')
+  publish:
+    name: Publish new version to the download page
+    # Every push to main is built; a version is published once, the first time its number
+    # (project(Briiz VERSION x.y.z) in CMakeLists.txt) reaches main. Release notes: CHANGELOG.md.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [macos]
     runs-on: ubuntu-24.04
     steps:
@@ -61,26 +62,21 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            artifacts/Briiz-macOS/Briiz-Installer.pkg
-            artifacts/Briiz-macOS/INSTALL.md
-      # The public download page (github.com/bhojland-dev/briiz-download): the installer as the
-      # latest release, so .../releases/latest/download/Briiz-Installer.pkg always gets the newest.
-      # The release text is the tag's message (git tag -a v1.2.3 -m "What's new").
-      - name: Publish to the public download page
+      - name: Publish to github.com/bhojland-dev/briiz-download
         env:
           GH_TOKEN: ${{ secrets.DOWNLOAD_REPO_TOKEN }}
-          TAG: ${{ github.ref_name }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::warning::DOWNLOAD_REPO_TOKEN is not set, so the download page was not updated"
             exit 0
           fi
-          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
-          NOTES=$(git for-each-ref "refs/tags/$TAG" --format='%(contents)')
-          printf '%s\n\nHent **Briiz-Installer.pkg** nedenfor. Vejledning: https://github.com/bhojland-dev/briiz-download#readme\n' \
-            "${NOTES:-Briiz ${TAG#v}}" > notes.md
-          gh release create "$TAG" artifacts/Briiz-macOS/Briiz-Installer.pkg \
-            --repo bhojland-dev/briiz-download --title "Briiz ${TAG#v}" --notes-file notes.md --latest
+          VERSION=$(grep -m1 -E '^project\(Briiz VERSION' CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
+          if gh release view "v$VERSION" --repo bhojland-dev/briiz-download >/dev/null 2>&1; then
+            echo "Briiz $VERSION is already on the download page"
+            exit 0
+          fi
+          # This version's section of CHANGELOG.md, without its heading.
+          awk -v v="$VERSION" '/^## / { on = ($2 == v); next } on' CHANGELOG.md > notes.md
+          printf '\nHent **Briiz-Installer.pkg** nedenfor. Vejledning: https://github.com/bhojland-dev/briiz-download#readme\n' >> notes.md
+          gh release create "v$VERSION" artifacts/Briiz-macOS/Briiz-Installer.pkg \
+            --repo bhojland-dev/briiz-download --title "Briiz $VERSION" --notes-file notes.md --latest

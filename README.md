@@ -6,9 +6,13 @@ Arkitekturen følger den klassiske tre-oscillator-monosynth: 3 VCO'er + støj �
 ![Briiz](docs/briiz.png)
 
 ## Hent den
-Hvert push til `main` bygges af GitHub Actions. Åbn den seneste kørsel under **Actions → Build** og hent
-`Briiz-macOS` nederst på siden. Den indeholder **Briiz-Installer.pkg**, så du bare skal dobbeltklikke. Når der laves et tag
-(`v0.1.0`, …), lægges zip-filen også under **Releases**. Se [INSTALL.md](INSTALL.md).
+Del dette link med andre: **https://github.com/bhojland-dev/briiz-download**. Det er en offentlig
+download-side med vejledning, så det kræver ikke GitHub-login.
+
+Hvert push til `main` bygges af GitHub Actions. Første gang et nyt versionsnummer (`project(Briiz VERSION …)`
+i `CMakeLists.txt`) når `main`, lægges installeren på download-siden med noterne fra
+[CHANGELOG.md](CHANGELOG.md). Det kræver secret'en `DOWNLOAD_REPO_TOKEN`: en nøgle med *Contents: Read and write*
+til briiz-download. Hver build kan også hentes som `Briiz-macOS` under **Actions → Build**. Se [INSTALL.md](INSTALL.md).
 
 ## Sådan virker den
 | Sektion | Kontroller |
