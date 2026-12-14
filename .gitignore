@@ -5,3 +5,4 @@ JUCE-local/
 *.user
 .vscode/
 .idea/
+tools/ui/*-static.html
