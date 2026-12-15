@@ -1,18 +1,18 @@
-# Ændringer
+# Changelog
 
 ## 0.3.0
-- Nyt udseende: hele synthen ses lidt skråt forfra, som på et foto, med træsiden synlig til venstre.
-- Tangenterne er i 3D og går helt ud til forkanten. De forsvinder ind under navneskiltet ved en mørk filtkant, og der er intet træ foran dem.
-- Pitch- og mod-hjulet stikker op af deres huller.
+- New look: the whole synth is seen slightly from the front-left, like a photo, with the wooden side visible on the left.
+- The keys are 3D and reach all the way to the front edge. They disappear under the name plate at a dark felt strip, and there is no wood in front of them.
+- The pitch and mod wheels stick up out of their slots.
 
 ## 0.2.1
-- Rettet: at skifte preset i menuen slog ikke igennem på lyden i en DAW. Nu får DAW'en besked om skiftet.
+- Fixed: choosing a preset in the menu did not change the sound in a DAW. The DAW is now told about the change.
 
 ## 0.2.0
-- Fotorealistisk panel: vippet i 3D med valnød, børstet metal og 3D-knapper.
-- Nyt app-ikon.
-- Værdien ved de øverste knapper vises nu inde i vinduet.
-- Dobbeltklik på en knap sætter den tilbage til standard.
+- Photorealistic panel: tilted in 3D with walnut, brushed metal and 3D knobs.
+- New app icon.
+- The value of the top row of knobs is now shown inside the window.
+- Double-clicking a knob resets it to its default.
 
 ## 0.1.0
-- Første version: monofonisk synth i analog stil som AU, VST3 og app, med 10 presets.
+- First version: a monophonic analog-style synth as AU, VST3 and app, with 10 presets.

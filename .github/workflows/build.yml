@@ -77,6 +77,6 @@ jobs:
           fi
           # This version's section of CHANGELOG.md, without its heading.
           awk -v v="$VERSION" '/^## / { on = ($2 == v); next } on' CHANGELOG.md > notes.md
-          printf '\nHent **Briiz-Installer.pkg** nedenfor. Vejledning: https://github.com/bhojland-dev/briiz-download#readme\n' >> notes.md
+          printf '\nDownload **Briiz-Installer.pkg** below. Install guide: https://github.com/bhojland-dev/briiz-download#readme\n' >> notes.md
           gh release create "v$VERSION" artifacts/Briiz-macOS/Briiz-Installer.pkg \
             --repo bhojland-dev/briiz-download --title "Briiz $VERSION" --notes-file notes.md --latest

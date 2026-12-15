@@ -1,50 +1,50 @@
 # Briiz
 
-Monofonisk synthesizer i klassisk 70'er-analog stil som **AU**, **VST3** og **standalone** til macOS.
-Arkitekturen følger den klassiske tre-oscillator-monosynth: 3 VCO'er + støj → mixer → 4-polet transistor-ladder-filter → VCA.
+A monophonic synthesizer in classic 70s analog style, as **AU**, **VST3** and a **standalone** app for macOS.
+The architecture follows the classic three-oscillator monosynth: 3 VCOs + noise → mixer → 4-pole transistor ladder filter → VCA.
 
 ![Briiz](docs/briiz.png)
 
-## Hent den
-Del dette link med andre: **https://github.com/bhojland-dev/briiz-download**. Det er en offentlig
-download-side med vejledning, så det kræver ikke GitHub-login.
+## Download
+Share this link with others: **https://github.com/bhojland-dev/briiz-download**. It is a public
+download page with install instructions, so no GitHub login is needed.
 
-Hvert push til `main` bygges af GitHub Actions. Første gang et nyt versionsnummer (`project(Briiz VERSION …)`
-i `CMakeLists.txt`) når `main`, lægges installeren på download-siden med noterne fra
-[CHANGELOG.md](CHANGELOG.md). Det kræver secret'en `DOWNLOAD_REPO_TOKEN`: en nøgle med *Contents: Read and write*
-til briiz-download. Hver build kan også hentes som `Briiz-macOS` under **Actions → Build**. Se [INSTALL.md](INSTALL.md).
+Every push to `main` is built by GitHub Actions. The first time a new version number (`project(Briiz VERSION …)`
+in `CMakeLists.txt`) reaches `main`, the installer is published on the download page with the notes from
+[CHANGELOG.md](CHANGELOG.md). This needs the secret `DOWNLOAD_REPO_TOKEN`: a token with *Contents: Read and write*
+access to briiz-download. Each build can also be downloaded as `Briiz-macOS` under **Actions → Build**. See [INSTALL.md](INSTALL.md).
 
-## Sådan virker den
-| Sektion | Kontroller |
+## How it works
+| Section | Controls |
 |---|---|
-| **Controllers** | Tune (±2 halvtoner), Glide, Mod Mix (Osc 3 ↔ støj), Bend Range, Osc Mod-kontakt |
-| **Oscillator Bank** | Range LO / 32' / 16' / 8' / 4' / 2', Frequency (osc 2 og 3, ±7 halvtoner), 6 bølgeformer pr. oscillator, Osc 3 Kbd Ctrl |
-| **Mixer** | Niveau og tænd/sluk for Osc 1-3 og støj, hvid/pink støj. Høje niveauer overstyrer filteret |
-| **Modifiers** | Cutoff, Emphasis (selvsvinger ved max), Contour Amount, Filter Mod, Keyboard Control 1 (⅓) og 2 (⅔), filter- og loudness-kontur (Attack / Decay / Sustain) |
-| **Output** | Volume, A-440 referencetone |
-| **Tastatur** | Glide- og Decay-kontakter, pitch- og mod-hjul. Mod-hjulet følger også MIDI CC1 |
+| **Controllers** | Tune (±2 semitones), Glide, Mod Mix (Osc 3 ↔ noise), Bend Range, Osc Mod switch |
+| **Oscillator Bank** | Range LO / 32' / 16' / 8' / 4' / 2', Frequency (osc 2 and 3, ±7 semitones), 6 waveforms per oscillator, Osc 3 Kbd Ctrl |
+| **Mixer** | Level and on/off for Osc 1–3 and noise, white/pink noise. High levels overdrive the filter |
+| **Modifiers** | Cutoff, Emphasis (self-oscillates at max), Contour Amount, Filter Mod, Keyboard Control 1 (⅓) and 2 (⅔), filter and loudness contours (Attack / Decay / Sustain) |
+| **Output** | Volume, A-440 reference tone |
+| **Keyboard** | Glide and Decay switches, pitch and mod wheels. The mod wheel also follows MIDI CC1 |
 
-Opførsel som originalen:
-- Monofonisk med **prioritet til laveste tone** og **single trigger**: konturerne starter kun forfra, når alle tangenter har været sluppet.
-- **Decay-kontakten**: når den er slået til, klinger tonen ud med Decay-tiden efter du slipper tangenten. Ellers stopper den hurtigt.
-- **Modulation** kommer fra Osc 3 og/eller støj (Mod Mix) og styres med mod-hjulet. Slå Osc 3 Kbd Ctrl fra og sæt Range på LO for at bruge Osc 3 som LFO.
-- Stemmen kører med 2× oversampling for rene oscillatorer og et filter, der selvsvinger stabilt.
+Behaves like the original:
+- Monophonic with **low-note priority** and **single trigger**: the contours only restart once all keys have been released.
+- **Decay switch**: when on, the note rings out with the Decay time after you release the key. When off, it stops quickly.
+- **Modulation** comes from Osc 3 and/or noise (Mod Mix) and is controlled with the mod wheel. Turn off Osc 3 Kbd Ctrl and set its Range to LO to use Osc 3 as an LFO.
+- The voice runs with 2× oversampling for clean oscillators and a filter that self-oscillates stably.
 
-10 factory-presets: Classic Bass, Fat Lead, Squelch Bass, Taurus Sub, Brass, Vibrato Flute, Whistle (Self-Osc), Wind, Pluck og Sync-ish Sweep.
+10 factory presets: Classic Bass, Fat Lead, Squelch Bass, Taurus Sub, Brass, Vibrato Flute, Whistle (Self-Osc), Wind, Pluck and Sync-ish Sweep.
 
-## Byg selv
-Kræver CMake 3.22+ og en C++17-compiler (Xcode på macOS). JUCE 8.0.4 hentes automatisk.
+## Build it yourself
+Needs CMake 3.22+ and a C++17 compiler (Xcode on macOS). JUCE 8.0.4 is downloaded automatically.
 ```
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
-Resultatet ligger i `build/Briiz_artefacts/Release/`. Lydmotoren kan testes uden en DAW:
+The result is in `build/Briiz_artefacts/Release/`. The sound engine can be tested without a DAW:
 ```
 cmake --build build --target BriizRenderTest
 ./build/BriizRenderTest_artefacts/Release/BriizRenderTest demo.wav
 ```
 
-## Licenser
-Briiz bygger på [JUCE](https://juce.com) (se JUCE's licensbetingelser, før en version sælges). Skrifttypen
-Barlow Condensed bruges under SIL Open Font License (`Resources/Fonts/OFL.txt`).
-Briiz er et selvstændigt instrument og er ikke tilknyttet eller godkendt af nogen synthesizer-producent.
+## Licences
+Briiz is built on [JUCE](https://juce.com) (check JUCE's licence terms before selling a version). The
+Barlow Condensed typeface is used under the SIL Open Font License (`Resources/Fonts/OFL.txt`).
+Briiz is an independent instrument and is not affiliated with or endorsed by any synthesizer manufacturer.

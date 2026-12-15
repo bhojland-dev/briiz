@@ -1,29 +1,24 @@
-# Installér Briiz på din Mac
+# Install Briiz on your Mac
 
-1. Pak den hentede zip-fil ud (dobbeltklik) og dobbeltklik på **Briiz-Installer.pkg**.
-2. Første gang siger macOS, at den ikke kan bekræfte udvikleren, fordi Briiz ikke er
-   signeret af Apple. Tryk **OK**, og gør så følgende:
-   - Åbn **Systemindstillinger → Anonymitet & sikkerhed**
-   - Rul ned til beskeden om "Briiz-Installer.pkg" og tryk **Åbn alligevel**
-   - Skriv din adgangskode
-3. Følg installeren: **Fortsæt → Installer**. Under *Tilpas* kan du fravælge AU, VST3 eller appen.
-4. Genstart din DAW og find **Briiz** blandt dine instrumenter.
+1. Unzip the downloaded zip file (double-click it) and double-click **Briiz-Installer.pkg**.
+2. The first time, macOS says it cannot verify that the file is free of malware, because Briiz
+   is not signed by Apple. Click **Done** (not "Move to Bin"), and then:
+   - Open **System Settings → Privacy & Security**
+   - Scroll down to the message about "Briiz-Installer.pkg" and click **Open Anyway**
+   - Enter your password
+3. Follow the installer: **Continue → Install**. Under *Customize* you can leave out the AU, the VST3 or the app.
+4. Restart your music app and find **Briiz** among your instruments.
 
-Installeren lægger filerne her:
+The installer puts the files here:
 
-| Del | Til | Placering |
+| Part | For | Location |
 |---|---|---|
-| Audio Unit | Logic Pro, GarageBand, MainStage | `/Library/Audio/Plug-Ins/Components/Briiz.component` |
-| VST3 | Ableton Live, Bitwig, Cubase, Reaper m.fl. | `/Library/Audio/Plug-Ins/VST3/Briiz.vst3` |
-| App | Spil uden DAW | `/Programmer/Briiz.app` |
+| Audio Unit | GarageBand, Logic Pro, MainStage | `/Library/Audio/Plug-Ins/Components/Briiz.component` |
+| VST3 | Ableton Live, Bitwig, Cubase, Reaper and others | `/Library/Audio/Plug-Ins/VST3/Briiz.vst3` |
+| App | Play without a music app | `/Applications/Briiz.app` |
 
-**Logic Pro finder den ikke?** Åbn *Logic Pro → Indstillinger → Plug-in-manager* og tryk *Nulstil og scan igen*.
+**Updating?** Install the new version the same way. Quit your music app completely first (**⌘Q**) and open it again afterwards, so it loads the new version.
 
-**Afinstallér:** slet de tre filer ovenfor.
+**Logic Pro doesn't find it?** Open *Logic Pro → Settings → Plug-in Manager* and click *Reset & Rescan Selection*.
 
----
-
-## English
-Unzip the download, double-click **Briiz-Installer.pkg**. As Briiz is not signed by Apple, macOS blocks it the first time:
-open **System Settings → Privacy & Security** and click **Open Anyway**. Then click Continue → Install
-and restart your DAW. Files go to `/Library/Audio/Plug-Ins/Components`, `/Library/Audio/Plug-Ins/VST3` and `/Applications`.
+**Uninstall:** delete the three files above.

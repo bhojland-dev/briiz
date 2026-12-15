@@ -1,7 +1,7 @@
-# App-ikon
+# App icon
 
-`icon.html` er kilden til `Resources/Icon/briiz-icon.png` (1024×1024, Apples macOS-skabelon:
-824 px squircle med 100 px margen og skygge). Gengiv igen med Playwright:
+`icon.html` is the source of `Resources/Icon/briiz-icon.png` (1024×1024, Apple's macOS template:
+an 824 px squircle with a 100 px margin and a shadow). Render it again with Playwright:
 
 ```
 node tools/icon/render.js tools/icon/icon.html Resources/Icon/briiz-icon.png

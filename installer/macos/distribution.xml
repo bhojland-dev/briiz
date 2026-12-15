@@ -11,13 +11,13 @@
         <line choice="vst3"/>
         <line choice="app"/>
     </choices-outline>
-    <choice id="au" title="Audio Unit (Logic, GarageBand, MainStage)" description="Installeres i /Library/Audio/Plug-Ins/Components">
+    <choice id="au" title="Audio Unit (GarageBand, Logic, MainStage)" description="Installed in /Library/Audio/Plug-Ins/Components">
         <pkg-ref id="dk.briiz.synth.au"/>
     </choice>
-    <choice id="vst3" title="VST3 (Ableton, Bitwig, Cubase, Reaper m.fl.)" description="Installeres i /Library/Audio/Plug-Ins/VST3">
+    <choice id="vst3" title="VST3 (Ableton, Bitwig, Cubase, Reaper and others)" description="Installed in /Library/Audio/Plug-Ins/VST3">
         <pkg-ref id="dk.briiz.synth.vst3"/>
     </choice>
-    <choice id="app" title="Briiz standalone-app" description="Installeres i Programmer">
+    <choice id="app" title="Briiz standalone app" description="Installed in /Applications">
         <pkg-ref id="dk.briiz.synth.app"/>
     </choice>
     <pkg-ref id="dk.briiz.synth.au" version="@VERSION@">briiz-au.pkg</pkg-ref>

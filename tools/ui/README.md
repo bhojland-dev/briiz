@@ -1,25 +1,25 @@
-# Panelet (fotorealistisk UI)
+# The panel (photorealistic UI)
 
-Pluginets panel er et billede af designet, plus det der bevæger sig, tegnet ovenpå i koden
-(`Source/PluginEditor.cpp`): knappernes visere, de orange værdier, kontakter der er tændt,
-hjulene, nedtrykkede tangenter og preset-navnet.
+The plugin's panel is an image of the design, plus the parts that move, drawn on top in code
+(`Source/PluginEditor.cpp`): the knob pointers, the orange values, switches that are on,
+the wheels, pressed keys and the preset name.
 
-- `panel.html` er et statisk øjebliksbillede af v0.5-designet (tavlen *Version05* på
-  design-lærredet), uden scripts og med skrifterne fra `Resources/Fonts`.
-- `render-assets.js` åbner det i Chromium og laver
-  - `Resources/UI/panel.jpg` (alt der står stille, i 3x opløsning),
-  - `Resources/UI/rocker-<parameter>.png` (hver kontakt i tændt stilling),
-  - `Source/PanelGeometry.h` (hvor hver knap, kontakt, hjul og tangent er, med panelets
-    hældning og perspektiv målt i browseren).
+- `panel.html` is a static snapshot of the v0.5 design (the *Version05* board on the
+  design canvas), without scripts and with the fonts from `Resources/Fonts`.
+- `render-assets.js` opens it in Chromium and makes
+  - `Resources/UI/panel.jpg` (everything that stays still, at 3x resolution),
+  - `Resources/UI/rocker-<parameter>.png` (each switch in its on position),
+  - `Source/PanelGeometry.h` (where each knob, switch, wheel and key is, with the panel's
+    tilt and perspective measured in the browser).
 
-Kør det igen, når designet ændres, og byg pluginet:
+Run it again when the design changes, then build the plugin:
 
 ```
 node tools/ui/render-assets.js
 ```
 
-`make-static.py` laver `panel.html` ud fra tavlens gengivne DOM. `BarlowCondensed-Medium.ttf`
-(OFL, se `OFL.txt`) bruges kun til gengivelsen.
+`make-static.py` makes `panel.html` from the board's rendered DOM. `BarlowCondensed-Medium.ttf`
+(OFL, see `OFL.txt`) is only used for rendering.
 
-Skærmbilleder tages altid af hele siden og klippes bagefter. Med et udsnit (`clip`) udelader
-Chromium dele af det drejede 3D-instrument.
+Screenshots are always taken of the whole page and cropped afterwards. With a clip region (`clip`),
+Chromium leaves out parts of the rotated 3D instrument.
