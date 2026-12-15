@@ -86,9 +86,13 @@ const std::vector<Preset>& factoryPresets()
 void applyPreset (juce::AudioProcessorValueTreeState& state, int index)
 {
     const auto& presets = factoryPresets();
-    if (! juce::isPositiveAndBelow (index, (int) presets.size()))
-        return;
+    if (juce::isPositiveAndBelow (index, (int) presets.size()))
+        applyValues (state, presets[(size_t) index].values);
+}
 
+void applyValues (juce::AudioProcessorValueTreeState& state,
+                  const std::vector<std::pair<juce::String, float>>& values)
+{
     // Each change is wrapped in a gesture, as a DAW expects for changes that come from the
     // plug-in itself (some hosts ignore a bare value change).
     auto set = [] (juce::RangedAudioParameter& rp, float normalised)
@@ -98,7 +102,6 @@ void applyPreset (juce::AudioProcessorValueTreeState& state, int index)
         rp.endChangeGesture();
     };
 
-    const auto& values = presets[(size_t) index].values;
     for (auto* p : state.processor.getParameters())
     {
         if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))

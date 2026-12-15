@@ -21,4 +21,6 @@ The installer puts the files here:
 
 **Logic Pro doesn't find it?** Open *Logic Pro → Settings → Plug-in Manager* and click *Reset & Rescan Selection*.
 
+**Your own presets** are saved in `~/Library/Audio/Presets/Briiz` (in Finder: **Go → Go to Folder…**). Copy that folder to keep them or to move them to another Mac.
+
 **Uninstall:** delete the three files above.

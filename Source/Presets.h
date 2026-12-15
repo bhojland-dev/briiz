@@ -17,4 +17,8 @@ namespace briiz
 
     // Resets every parameter to its default, then applies the preset's values.
     void applyPreset (juce::AudioProcessorValueTreeState& state, int index);
+
+    // The same for any list of values (parameter ID -> value in the parameter's own units).
+    void applyValues (juce::AudioProcessorValueTreeState& state,
+                      const std::vector<std::pair<juce::String, float>>& values);
 }

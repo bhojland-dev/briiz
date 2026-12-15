@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(Briiz VERSION 0.3.0 LANGUAGES C CXX)
+project(Briiz VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,7 +53,8 @@ target_sources(Briiz PRIVATE
   Source/PluginProcessor.cpp
   Source/PluginEditor.cpp
   Source/Parameters.cpp
-  Source/Presets.cpp)
+  Source/Presets.cpp
+  Source/UserPresets.cpp)
 
 target_compile_definitions(Briiz PUBLIC
   JUCE_WEB_BROWSER=0

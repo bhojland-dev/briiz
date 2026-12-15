@@ -27,10 +27,9 @@ namespace briiz::ui
         LookAndFeel();
         juce::Font getSliderPopupFont (juce::Slider&) override { return panelFont (14.0f, true, 0.04f); }
         int getSliderPopupPlacement (juce::Slider&) override;
-        void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
-        juce::Font getComboBoxFont (juce::ComboBox&) override;
-        void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
         juce::Font getPopupMenuFont() override { return panelFont (15.0f, true, 0.04f); }
+        juce::Font getTextButtonFont (juce::TextButton&, int) override { return panelFont (15.0f, true, 0.06f); }
+        void drawPopupMenuSectionHeader (juce::Graphics&, const juce::Rectangle<int>&, const juce::String&) override;
     };
 
     // An invisible rotary control over a knob in the image; it paints only the knob's pointer.
@@ -102,6 +101,52 @@ namespace briiz::ui
         int mouseNote = -1;
     };
 
+    // The name plate: clicking it opens the preset menu. The name itself is drawn by the panel.
+    class PresetButton : public juce::Button
+    {
+    public:
+        PresetButton() : juce::Button ("Preset")
+        {
+            setTriggeredOnMouseDown (true);
+            setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        }
+        void paintButton (juce::Graphics&, bool, bool) override {}
+    };
+
+    // A small dark box over the panel that asks for a name, or asks before something is replaced
+    // or deleted.
+    class Dialog : public juce::Component
+    {
+    public:
+        struct Options
+        {
+            juce::String title, message, okText;
+            bool asksForName = false;
+            juce::String name;   // the name to start from
+            // Called with the typed name. Returns an error to show (the box stays open) or
+            // an empty string (the box closes).
+            std::function<juce::String (const juce::String&)> onOk;
+        };
+
+        Dialog (Options, std::function<void (Dialog*)> close);
+        void paint (juce::Graphics&) override;
+        void resized() override;
+        void mouseDown (const juce::MouseEvent&) override {}   // the panel behind can't be used
+        bool keyPressed (const juce::KeyPress&) override;
+        void start();   // once on screen: takes the keyboard
+
+    private:
+        juce::Rectangle<int> box() const;
+        void ok();
+
+        Options options;
+        std::function<void (Dialog*)> close;
+        juce::String error;
+        juce::TextEditor field;
+        juce::TextButton cancelButton { "Cancel" }, okButton;
+        juce::Rectangle<int> titleArea, messageArea, errorArea;
+    };
+
     // The whole instrument at its design size; the editor scales it.
     class Panel : public juce::Component
     {
@@ -117,6 +162,13 @@ namespace briiz::ui
         juce::Rectangle<int> valueArea (const geometry::Knob&) const;
         juce::Rectangle<int> presetArea() const;
 
+        void showPresetMenu();
+        void saveAs();
+        void rename();
+        void remove();
+        void openDialog (Dialog::Options);
+        void closeDialog (Dialog* which = nullptr);   // which: only if that box is still open
+
         BriizProcessor& proc;
         LookAndFeel lnf;
         juce::Image background;
@@ -125,8 +177,9 @@ namespace briiz::ui
         Wheel pitchWheel { geometry::wheels[0], true }, modWheel { geometry::wheels[1], false };
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> modWheelAttachment;
         Keys keys;
-        juce::ComboBox presets;
-        int shownProgram = -1;
+        PresetButton presetButton;
+        std::unique_ptr<Dialog> dialog;
+        int shownPresetChange = -1;
     };
 }
 

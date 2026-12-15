@@ -32,6 +32,10 @@ Behaves like the original:
 
 10 factory presets: Classic Bass, Fat Lead, Squelch Bass, Taurus Sub, Brass, Vibrato Flute, Whistle (Self-Osc), Wind, Pluck and Sync-ish Sweep.
 
+Click the preset name to choose a preset. **Save As…** in the same menu saves the current sound under a name of your own;
+your presets are listed under **User**, where you can also rename and delete them. They are stored as small files in
+`~/Library/Audio/Presets/Briiz`, shared by the plug-ins and the app.
+
 ## Build it yourself
 Needs CMake 3.22+ and a C++17 compiler (Xcode on macOS). JUCE 8.0.4 is downloaded automatically.
 ```

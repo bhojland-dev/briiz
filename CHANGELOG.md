@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+- Save and name your own presets. Click the preset name and choose **Save As…**. Your presets are listed under **User** in the same menu, where you can also rename and delete them.
+- Your presets are stored in `~/Library/Audio/Presets/Briiz`, so GarageBand, other music apps and the Briiz app all see the same ones.
+- Projects remember the name of the preset you used.
+
 ## 0.3.0
 - New look: the whole synth is seen slightly from the front-left, like a photo, with the wooden side visible on the left.
 - The keys are 3D and reach all the way to the front edge. They disappear under the name plate at a dark felt strip, and there is no wood in front of them.

@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "Presets.h"
+#include "UserPresets.h"
 #include "BinaryData.h"
 
 namespace briiz::ui
@@ -85,14 +86,32 @@ LookAndFeel::LookAndFeel()
     setColour (juce::BubbleComponent::backgroundColourId, juce::Colour (0xf0101010));
     setColour (juce::BubbleComponent::outlineColourId, colours::accent);
     setColour (juce::TooltipWindow::textColourId, colours::label);
-    setColour (juce::ComboBox::textColourId, juce::Colours::transparentBlack);   // the panel draws the name
-    setColour (juce::ComboBox::backgroundColourId, juce::Colours::transparentBlack);
-    setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
-    setColour (juce::ComboBox::focusedOutlineColourId, juce::Colours::transparentBlack);
     setColour (juce::PopupMenu::backgroundColourId, juce::Colour (0xff141414));
     setColour (juce::PopupMenu::textColourId, colours::label);
     setColour (juce::PopupMenu::highlightedBackgroundColourId, colours::accent);
     setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::black);
+    setColour (juce::PopupMenu::headerTextColourId, colours::accent);
+
+    setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2a2a2a));
+    setColour (juce::TextButton::buttonOnColourId, colours::accent);
+    setColour (juce::TextButton::textColourOffId, colours::label);
+    setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+    setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff3c3c3c));   // the buttons' outline
+
+    setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff0b0b0b));
+    setColour (juce::TextEditor::textColourId, colours::label);
+    setColour (juce::TextEditor::outlineColourId, juce::Colour (0xff3c3c3c));
+    setColour (juce::TextEditor::focusedOutlineColourId, colours::accent);
+    setColour (juce::TextEditor::highlightColourId, colours::accent.withAlpha (0.35f));
+    setColour (juce::TextEditor::highlightedTextColourId, colours::label);
+    setColour (juce::CaretComponent::caretColourId, colours::accent);
+}
+
+void LookAndFeel::drawPopupMenuSectionHeader (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& name)
+{
+    g.setFont (panelFont (13.0f, true, 0.12f));
+    g.setColour (findColour (juce::PopupMenu::headerTextColourId));
+    g.drawFittedText (name.toUpperCase(), area.reduced (12, 0).withTrimmedTop (4), juce::Justification::bottomLeft, 1);
 }
 
 int LookAndFeel::getSliderPopupPlacement (juce::Slider& s)
@@ -104,24 +123,6 @@ int LookAndFeel::getSliderPopupPlacement (juce::Slider& s)
             return juce::BubbleComponent::below;
 
     return juce::BubbleComponent::above;
-}
-
-void LookAndFeel::drawComboBox (juce::Graphics&, int, int, bool, int, int, int, int, juce::ComboBox&)
-{
-    // The box and its arrow are part of the panel image.
-}
-
-juce::Font LookAndFeel::getComboBoxFont (juce::ComboBox&)
-{
-    return panelFont (geometry::presetTextSize, true, 0.0f);
-}
-
-void LookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
-{
-    // The name itself is drawn by the panel, turned with the name plate; the label only takes clicks.
-    label.setBounds (box.getLocalBounds());
-    label.setBorderSize ({});
-    label.setFont (getComboBoxFont (box));
 }
 
 // ============================================================================ knob
@@ -408,19 +409,9 @@ Panel::Panel (BriizProcessor& p)
 
     addAndMakeVisible (keys);
 
-    for (int i = 0; i < proc.getNumPrograms(); ++i)
-        presets.addItem (proc.getProgramName (i), i + 1);
-    presets.setBounds (toInt (geometry::presetBox));
-    presets.setTitle ("Preset");
-    presets.onChange = [this]
-    {
-        const int idx = presets.getSelectedItemIndex();
-        if (idx >= 0 && idx != proc.getCurrentProgram())
-            proc.setCurrentProgram (idx);
-        shownProgram = idx;
-        repaint (presetArea());
-    };
-    addAndMakeVisible (presets);
+    presetButton.setBounds (toInt (geometry::presetBox));
+    presetButton.onClick = [this] { showPresetMenu(); };
+    addAndMakeVisible (presetButton);
 
     refreshPreset();
 }
@@ -440,11 +431,10 @@ juce::Rectangle<int> Panel::valueArea (const geometry::Knob& k) const
 
 void Panel::refreshPreset()
 {
-    const int current = proc.getCurrentProgram();
-    if (current != shownProgram)
+    const int change = proc.getPresetChangeCount();
+    if (change != shownPresetChange)
     {
-        shownProgram = current;
-        presets.setSelectedItemIndex (current, juce::dontSendNotification);
+        shownPresetChange = change;
         repaint (presetArea());
     }
 }
@@ -481,9 +471,311 @@ void Panel::paint (juce::Graphics& g)
         g.setColour (juce::Colour (geometry::presetColour));
         g.setFont (panelFont (geometry::presetTextSize, true, 0.0f));
         const float h = geometry::presetTextSize * 1.4f;
-        g.drawText (presets.getText(), juce::Rectangle<float> (0.0f, -h * 0.5f, 160.0f, h),
+        g.drawText (proc.getPresetName(), juce::Rectangle<float> (0.0f, -h * 0.5f, 160.0f, h),
                     juce::Justification::centredLeft, true);
     }
+}
+
+// ============================================================================ presets
+namespace
+{
+    enum MenuIds { saveAsId = 9001, renameId, deleteId, userBaseId = 10000 };
+}
+
+void Panel::showPresetMenu()
+{
+    using Kind = BriizProcessor::PresetKind;
+    const auto kind = proc.getPresetKind();
+    const auto current = proc.getPresetName();
+
+    juce::PopupMenu menu;
+    menu.setLookAndFeel (&lnf);
+    for (int i = 0; i < proc.getNumPrograms(); ++i)
+        menu.addItem (i + 1, proc.getProgramName (i), true, kind == Kind::factory && proc.getCurrentProgram() == i);
+
+    menu.addSectionHeader ("User");
+    const auto files = userPresets::list();
+    for (int i = 0; i < files.size(); ++i)
+    {
+        const auto name = files[i].getFileNameWithoutExtension();
+        menu.addItem (userBaseId + i, name, true, kind == Kind::user && name.equalsIgnoreCase (current));
+    }
+    if (files.isEmpty())
+        menu.addItem (juce::PopupMenu::Item ("No saved presets yet").setEnabled (false));
+
+    const bool userPresetShown = proc.currentUserPresetFile().existsAsFile();
+    menu.addSeparator();
+    menu.addItem (saveAsId, juce::String::fromUTF8 ("Save As\u2026"));
+    menu.addItem (renameId, juce::String::fromUTF8 ("Rename\u2026"), userPresetShown);
+    menu.addItem (deleteId, "Delete", userPresetShown);
+
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetButton)
+                                                  .withMinimumWidth (presetButton.getWidth()),
+                        [safe = juce::Component::SafePointer<Panel> (this), files] (int id)
+    {
+        if (safe == nullptr || id == 0)
+            return;
+        auto& self = *safe;
+
+        if (id >= userBaseId && id - userBaseId < files.size())
+        {
+            if (! self.proc.loadUserPreset (files[id - userBaseId]))
+                self.openDialog ({ "Can't open the preset",
+                                   "\"" + files[id - userBaseId].getFileNameWithoutExtension() + "\" could not be read.",
+                                   "OK", false, {}, [] (const juce::String&) { return juce::String(); } });
+        }
+        else if (id == saveAsId)   self.saveAs();
+        else if (id == renameId)   self.rename();
+        else if (id == deleteId)   self.remove();
+        else if (id >= 1 && id <= self.proc.getNumPrograms())
+            self.proc.setCurrentProgram (id - 1);
+
+        self.refreshPreset();
+    });
+}
+
+namespace
+{
+    // The user preset with this name, in any capitals (on a Mac they are the same file).
+    juce::File existingPreset (const juce::String& name)
+    {
+        for (const auto& f : userPresets::list())
+            if (f.getFileNameWithoutExtension().equalsIgnoreCase (name))
+                return f;
+        return {};
+    }
+
+    juce::String quoted (const juce::String& name)
+    {
+        return juce::String::fromUTF8 ("\u201c") + name + juce::String::fromUTF8 ("\u201d");
+    }
+}
+
+void Panel::saveAs()
+{
+    using Kind = BriizProcessor::PresetKind;
+    const auto start = proc.getPresetKind() == Kind::none ? juce::String() : proc.getPresetName();
+
+    openDialog ({ "Save preset", "Give your sound a name.", "Save", true, start,
+                  [this] (const juce::String& typed) -> juce::String
+    {
+        const auto name = userPresets::cleanName (typed);
+        if (name.isEmpty())
+            return "Type a name for the preset.";
+
+        auto save = [this, name]
+        {
+            const auto result = proc.saveUserPreset (name);
+            if (result.failed())
+                openDialog ({ "Can't save the preset", result.getErrorMessage(), "OK", false, {},
+                              [] (const juce::String&) { return juce::String(); } });
+            refreshPreset();
+        };
+
+        if (const auto existing = existingPreset (name); existing.existsAsFile())
+        {
+            openDialog ({ "Replace preset?", "A preset called " + quoted (existing.getFileNameWithoutExtension())
+                                               + " already exists. Do you want to replace it?",
+                          "Replace", false, {}, [save] (const juce::String&) { save(); return juce::String(); } });
+            return {};
+        }
+
+        save();
+        return {};
+    } });
+}
+
+void Panel::rename()
+{
+    const auto from = proc.getPresetName();
+    openDialog ({ "Rename preset", {}, "Rename", true, from,
+                  [this, from] (const juce::String& typed) -> juce::String
+    {
+        const auto name = userPresets::cleanName (typed);
+        if (name.isEmpty())
+            return "Type a name for the preset.";
+        if (name == from)
+            return {};
+
+        auto doRename = [this, name]
+        {
+            const auto result = proc.renameUserPreset (name);
+            if (result.failed())
+                openDialog ({ "Can't rename the preset", result.getErrorMessage(), "OK", false, {},
+                              [] (const juce::String&) { return juce::String(); } });
+            refreshPreset();
+        };
+
+        // Another preset already has the name (only the capitals changing is fine).
+        if (const auto existing = existingPreset (name); existing.existsAsFile() && ! name.equalsIgnoreCase (from))
+        {
+            openDialog ({ "Replace preset?", "A preset called " + quoted (existing.getFileNameWithoutExtension())
+                                               + " already exists. Do you want to replace it?",
+                          "Replace", false, {}, [doRename] (const juce::String&) { doRename(); return juce::String(); } });
+            return {};
+        }
+
+        doRename();
+        return {};
+    } });
+}
+
+void Panel::remove()
+{
+    openDialog ({ "Delete preset?", "Do you want to delete " + quoted (proc.getPresetName()) + "? It is moved to the Trash.",
+                  "Delete", false, {}, [this] (const juce::String&) -> juce::String
+    {
+        const auto result = proc.deleteUserPreset();
+        if (result.failed())
+            openDialog ({ "Can't delete the preset", result.getErrorMessage(), "OK", false, {},
+                          [] (const juce::String&) { return juce::String(); } });
+        refreshPreset();
+        return {};
+    } });
+}
+
+void Panel::openDialog (Dialog::Options options)
+{
+    closeDialog();
+    dialog = std::make_unique<Dialog> (std::move (options), [this] (Dialog* d) { closeDialog (d); });
+    dialog->setBounds (getLocalBounds());
+    addAndMakeVisible (*dialog);
+    dialog->start();
+}
+
+void Panel::closeDialog (Dialog* which)
+{
+    if (dialog == nullptr || (which != nullptr && dialog.get() != which))
+        return;
+
+    // The box may be closing from one of its own buttons: delete it once that call is over.
+    auto* d = dialog.release();
+    removeChildComponent (d);
+    juce::MessageManager::callAsync ([d] { delete d; });
+}
+
+// ============================================================================ dialog
+Dialog::Dialog (Options o, std::function<void (Dialog*)> closeFn)
+    : options (std::move (o)), close (std::move (closeFn))
+{
+    setWantsKeyboardFocus (true);
+
+    if (options.asksForName)
+    {
+        field.setFont (panelFont (17.0f, false, 0.02f));
+        field.setIndents (10, 7);
+        field.setInputRestrictions (40);
+        field.setText (options.name, false);
+        field.setSelectAllWhenFocused (true);
+        field.setTitle (options.title);
+        field.onReturnKey = [this] { ok(); };
+        field.onEscapeKey = [this] { close (this); };
+        field.onTextChange = [this] { if (error.isNotEmpty()) { error.clear(); repaint (errorArea); } };
+        addAndMakeVisible (field);
+    }
+
+    okButton.setButtonText (options.okText);
+    okButton.setToggleState (true, juce::dontSendNotification);   // drawn in the accent colour
+    okButton.setClickingTogglesState (false);
+    okButton.onClick = [this] { ok(); };
+    cancelButton.onClick = [this] { close (this); };
+
+    // A message box with only one answer has no Cancel.
+    if (options.asksForName || options.okText != "OK")
+        addAndMakeVisible (cancelButton);
+    addAndMakeVisible (okButton);
+}
+
+juce::Rectangle<int> Dialog::box() const
+{
+    const int h = options.asksForName ? (options.message.isEmpty() ? 182 : 206) : 168;
+    return getLocalBounds().withSizeKeepingCentre (400, h);
+}
+
+void Dialog::resized()
+{
+    auto r = box().reduced (24, 20);
+    titleArea = r.removeFromTop (28);
+    auto buttons = r.removeFromBottom (34);
+    okButton.setBounds (buttons.removeFromRight (108));
+    buttons.removeFromRight (10);
+    cancelButton.setBounds (buttons.removeFromRight (108));
+
+    r.removeFromBottom (6);
+    if (options.asksForName)
+    {
+        if (options.message.isNotEmpty())
+            messageArea = r.removeFromTop (26);
+        r.removeFromTop (6);
+        field.setBounds (r.removeFromTop (36));
+        errorArea = r.removeFromTop (24);
+    }
+    else
+    {
+        messageArea = r.withTrimmedTop (6);
+        errorArea = {};
+    }
+}
+
+void Dialog::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colours::black.withAlpha (0.55f));
+
+    const auto b = box().toFloat();
+    juce::Path shape;
+    shape.addRoundedRectangle (b, 8.0f);
+    juce::DropShadow (juce::Colours::black.withAlpha (0.7f), 28, { 0, 10 }).drawForPath (g, shape);
+
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff222222), b.getTopLeft(),
+                                             juce::Colour (0xff141414), b.getBottomLeft(), false));
+    g.fillPath (shape);
+    g.setColour (juce::Colour (0xff3a3a3a));
+    g.strokePath (shape, juce::PathStrokeType (1.0f));
+    g.setColour (juce::Colours::white.withAlpha (0.06f));   // a little light on the top edge
+    g.drawHorizontalLine ((int) b.getY() + 1, b.getX() + 8.0f, b.getRight() - 8.0f);
+
+    g.setColour (colours::label);
+    g.setFont (panelFont (21.0f, true, 0.04f));
+    g.drawText (options.title, titleArea, juce::Justification::centredLeft, true);
+
+    g.setColour (juce::Colour (0xffb4b4b4));
+    g.setFont (panelFont (16.0f, false, 0.02f));
+    g.drawFittedText (options.message, messageArea, juce::Justification::topLeft, 3, 1.0f);
+
+    if (error.isNotEmpty())
+    {
+        g.setColour (colours::accent);
+        g.setFont (panelFont (15.0f, false, 0.02f));
+        g.drawText (error, errorArea, juce::Justification::centredLeft, true);
+    }
+}
+
+bool Dialog::keyPressed (const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::escapeKey)  { close (this); return true; }
+    if (key == juce::KeyPress::returnKey)  { ok();    return true; }
+    return true;   // the panel has no keyboard use while the box is open
+}
+
+void Dialog::start()
+{
+    if (options.asksForName)
+        field.grabKeyboardFocus();
+    else
+        grabKeyboardFocus();
+}
+
+void Dialog::ok()
+{
+    const auto problem = options.onOk != nullptr ? options.onOk (field.getText()) : juce::String();
+    if (problem.isNotEmpty())
+    {
+        error = problem;   // shown under the name; the box stays open
+        repaint (errorArea);
+        field.grabKeyboardFocus();
+        return;
+    }
+    close (this);   // does nothing if onOk has already put another box in this one's place
 }
 }
 
