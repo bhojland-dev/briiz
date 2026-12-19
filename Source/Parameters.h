@@ -3,6 +3,10 @@
 
 // All parameter IDs in one place. The layout follows the classic
 // 1970s monosynth panel: Controllers, Oscillator Bank, Mixer, Modifiers, Output.
+//
+// To add a parameter: give it an ID here, a field in EngineSettings (BriizEngine.h) and
+// one line in the table in Parameters.cpp, which says what it is and where it goes.
+// Never change an existing ID: hosts, projects and preset files know parameters by it.
 namespace briiz::pid
 {
     // Controllers
@@ -67,21 +71,20 @@ namespace briiz
 
 namespace briiz
 {
-    // Reads the current parameter values into an EngineSettings snapshot.
-    // Raw parameter pointers are looked up once and read lock-free on the audio thread.
+    // Reads the current parameter values into an EngineSettings snapshot, once per block.
+    // The raw parameter values are looked up once and read lock-free on the audio thread.
+    // Which parameter goes where in EngineSettings is set next to the parameter itself, in
+    // the table in Parameters.cpp.
     class SettingsReader
     {
     public:
         explicit SettingsReader (juce::AudioProcessorValueTreeState& state);
         EngineSettings read() const noexcept;
 
-    private:
-        std::atomic<float>* get (juce::AudioProcessorValueTreeState& s, const char* id);
+        using Apply = void (*) (EngineSettings&, float value) noexcept;
 
-        std::atomic<float> *tune, *glide, *modMix, *oscMod, *glideOn, *decayOn, *modWheel, *bendRange,
-                           *range[3], *wave[3], *freq2, *freq3, *osc3Ctrl,
-                           *level[3], *on[3], *noise, *noiseOn, *noiseColor,
-                           *cutoff, *emphasis, *contour, *filterMod, *kbd1, *kbd2,
-                           *fA, *fD, *fS, *lA, *lD, *lS, *volume, *a440;
+    private:
+        struct Binding { const std::atomic<float>* value; Apply apply; };
+        std::vector<Binding> bindings;
     };
 }
