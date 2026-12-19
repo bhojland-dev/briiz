@@ -114,18 +114,28 @@ namespace briiz::ui
     };
 
     // A small dark box over the panel that asks for a name, or asks before something is replaced
-    // or deleted.
+    // or deleted, or tells about a problem.
     class Dialog : public juce::Component
     {
     public:
         struct Options
         {
             juce::String title, message, okText;
+            bool canCancel = true;
             bool asksForName = false;
             juce::String name;   // the name to start from
             // Called with the typed name. Returns an error to show (the box stays open) or
             // an empty string (the box closes).
             std::function<juce::String (const juce::String&)> onOk;
+
+            // Tells something; only an OK button.
+            static Options notice (const juce::String& title, const juce::String& message);
+            // Asks before doing something; OK does it.
+            static Options confirm (const juce::String& title, const juce::String& message,
+                                    const juce::String& okText, std::function<void()> action);
+            // Asks for a name, starting from `start`.
+            static Options askName (const juce::String& title, const juce::String& message, const juce::String& okText,
+                                    const juce::String& start, std::function<juce::String (const juce::String&)> onOk);
         };
 
         Dialog (Options, std::function<void (Dialog*)> close);
@@ -147,6 +157,18 @@ namespace briiz::ui
         juce::Rectangle<int> titleArea, messageArea, errorArea;
     };
 
+    // The panel photo. It never changes, so it is drawn once at the window's size and kept
+    // (scaling the large image again for every turn of a knob costs time).
+    class Backdrop : public juce::Component
+    {
+    public:
+        explicit Backdrop (const juce::Image&);
+        void paint (juce::Graphics&) override;
+
+    private:
+        const juce::Image& image;
+    };
+
     // The whole instrument at its design size; the editor scales it.
     class Panel : public juce::Component
     {
@@ -155,10 +177,19 @@ namespace briiz::ui
 
         explicit Panel (BriizProcessor&);
         ~Panel() override;
-        void paint (juce::Graphics&) override;
+        void paint (juce::Graphics&) override {}   // the backdrop covers it
         void refreshPreset();
 
     private:
+        // What changes on the panel itself: the orange read-outs and the preset name.
+        struct Overlay : juce::Component
+        {
+            explicit Overlay (Panel& p) : panel (p) { setInterceptsMouseClicks (false, false); }
+            void paint (juce::Graphics& g) override { panel.paintOverlay (g); }
+            Panel& panel;
+        };
+
+        void paintOverlay (juce::Graphics&);
         juce::Rectangle<int> valueArea (const geometry::Knob&) const;
         juce::Rectangle<int> presetArea() const;
 
@@ -168,10 +199,15 @@ namespace briiz::ui
         void remove();
         void openDialog (Dialog::Options);
         void closeDialog (Dialog* which = nullptr);   // which: only if that box is still open
+        void showProblem (const juce::String& title, const juce::Result&);
+        // Asks before `action` replaces the existing preset `existing`; runs it at once if none.
+        void replaceIfAllowed (const juce::File& existing, std::function<void()> action);
 
         BriizProcessor& proc;
         LookAndFeel lnf;
         juce::Image background;
+        Backdrop backdrop { background };
+        Overlay overlay { *this };
         std::vector<std::unique_ptr<Knob>> knobs;
         std::vector<std::unique_ptr<Switch>> switches;
         Wheel pitchWheel { geometry::wheels[0], true }, modWheel { geometry::wheels[1], false };

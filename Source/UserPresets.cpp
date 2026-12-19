@@ -39,6 +39,14 @@ juce::File fileFor (const juce::String& cleanedName)
     return folder().getChildFile (cleanedName + extension);
 }
 
+juce::File find (const juce::String& name)
+{
+    for (const auto& f : list())
+        if (f.getFileNameWithoutExtension().equalsIgnoreCase (name))
+            return f;
+    return {};
+}
+
 juce::Result save (juce::AudioProcessorValueTreeState& state, const juce::File& file)
 {
     if (auto made = file.getParentDirectory().createDirectory(); made.failed())

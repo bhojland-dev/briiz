@@ -20,6 +20,10 @@ namespace briiz::userPresets
 
     juce::File fileFor (const juce::String& cleanedName);
 
+    // The user preset with this name in any capitals (on a Mac those are the same file),
+    // or a non-existent file.
+    juce::File find (const juce::String& name);
+
     // Writes every parameter's current value.
     juce::Result save (juce::AudioProcessorValueTreeState&, const juce::File&);
 
