@@ -3,7 +3,11 @@
 #include <juce_dsp/juce_dsp.h>
 #include <array>
 #include <cmath>
-#include <cstdint>
+#include "dsp/Basics.h"
+#include "dsp/Contour.h"
+#include "dsp/Ladder.h"
+#include "dsp/Noise.h"
+#include "dsp/Oscillator.h"
 
 // Briiz sound engine.
 //
@@ -14,6 +18,7 @@
 // routed to oscillator pitch (Osc Mod) and/or filter cutoff (Filter Mod).
 // Keyboard: monophonic, low-note priority, single trigger, exponential glide.
 //
+// The building blocks (oscillator, ladder filter, contours, noise) are in dsp/.
 // The voice runs at 2x the host sample rate to keep the oscillators and the
 // self-oscillating filter clean, then is decimated with a half-band filter.
 namespace briiz
@@ -59,148 +64,6 @@ struct EngineSettings
     float volume      = 7.0f;   // 0..10
     bool  a440        = false;
 };
-
-namespace dsp
-{
-    inline float polyBlep (float t, float dt) noexcept
-    {
-        if (t < dt)        { t /= dt; return t + t - t * t - 1.0f; }
-        if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
-        return 0.0f;
-    }
-
-    inline float onePoleCoef (float seconds, float sampleRate) noexcept
-    {
-        return 1.0f - std::exp (-1.0f / (std::max (seconds, 1.0e-5f) * sampleRate));
-    }
-
-    // Fast enough, accurate tanh-style soft clipper.
-    inline float softClip (float x) noexcept
-    {
-        x = juce::jlimit (-3.0f, 3.0f, x);
-        return x * (27.0f + x * x) / (27.0f + 9.0f * x * x);
-    }
-
-    struct Rng
-    {
-        uint32_t state = 0x12345678u;
-        float next() noexcept // -1..1
-        {
-            state ^= state << 13; state ^= state >> 17; state ^= state << 5;
-            return (float) (int32_t) state * (1.0f / 2147483648.0f);
-        }
-    };
-
-    enum class Shape { Triangle, Shark, Saw, RevSaw, Square, Wide, Narrow };
-
-    struct Oscillator
-    {
-        float phase = 0.0f;
-
-        float process (float freqHz, float sampleRate, Shape shape) noexcept
-        {
-            const float dt = juce::jlimit (1.0e-7f, 0.45f, freqHz / sampleRate);
-            const float p = phase;
-            float out = 0.0f;
-
-            auto saw = [&] { return 2.0f * p - 1.0f - polyBlep (p, dt); };
-            auto tri = [&] { return 1.0f - 4.0f * std::abs (p - 0.5f); };
-            auto pulse = [&] (float width)
-            {
-                float v = p < width ? 1.0f : -1.0f;
-                v += polyBlep (p, dt);
-                float t2 = p - width;
-                if (t2 < 0.0f) t2 += 1.0f;
-                v -= polyBlep (t2, dt);
-                return v - (2.0f * width - 1.0f); // remove DC like the AC-coupled original
-            };
-
-            switch (shape)
-            {
-                case Shape::Triangle: out = tri(); break;
-                case Shape::Shark:    out = 0.55f * (tri() - saw()); break; // triangle/saw "shark tooth"
-                case Shape::Saw:      out = saw(); break;
-                case Shape::RevSaw:   out = -saw(); break;
-                case Shape::Square:   out = pulse (0.5f); break;
-                case Shape::Wide:     out = pulse (0.30f) * 0.95f; break;
-                case Shape::Narrow:   out = pulse (0.12f) * 1.1f; break;
-            }
-
-            phase += dt;
-            if (phase >= 1.0f) phase -= 1.0f;
-            return out;
-        }
-    };
-
-    // Attack / Decay / Sustain contour generator with RC-style curves.
-    // When the gate closes it falls with the decay time if the Decay switch is
-    // on, otherwise quickly, like the original's release behaviour.
-    struct Contour
-    {
-        float value = 0.0f;
-        bool gate = false;
-        bool attacking = false;
-
-        void trigger() noexcept { gate = true; attacking = true; }
-        void release() noexcept { gate = false; attacking = false; }
-        void reset() noexcept { value = 0.0f; gate = attacking = false; }
-
-        float process (float aCoef, float dCoef, float sustain, float rCoef) noexcept
-        {
-            if (gate)
-            {
-                if (attacking)
-                {
-                    value += (1.3f - value) * aCoef;
-                    if (value >= 1.0f) { value = 1.0f; attacking = false; }
-                }
-                else
-                {
-                    value += (sustain - value) * dCoef;
-                }
-            }
-            else
-            {
-                value += (0.0f - value) * rCoef;
-                if (value < 1.0e-6f) value = 0.0f;
-            }
-            return value;
-        }
-
-        // Coefficients from front-panel times (seconds).
-        static float attackCoef (float t, float sr) noexcept { return onePoleCoef (t / std::log (1.3f / 0.3f), sr); }
-        static float decayCoef  (float t, float sr) noexcept { return onePoleCoef (t / 4.6f, sr); }
-    };
-
-    // 4-pole transistor ladder low-pass. Topology-preserving (zero-delay feedback)
-    // one-pole stages with a saturating input stage, so it self-oscillates
-    // smoothly near maximum emphasis and drives nicely when the mixer is hot.
-    struct Ladder
-    {
-        float s[4] {};
-
-        void reset() noexcept { s[0] = s[1] = s[2] = s[3] = 0.0f; }
-
-        float process (float x, float g, float k) noexcept
-        {
-            const float G = g / (1.0f + g);
-            const float G2 = G * G, G3 = G2 * G, G4 = G3 * G;
-            const float sigma = (G3 * s[0] + G2 * s[1] + G * s[2] + s[3]) / (1.0f + g);
-            const float y4est = (G4 * x + sigma) / (1.0f + k * G4);
-
-            float u = std::tanh (x - k * y4est);
-
-            for (int i = 0; i < 4; ++i)
-            {
-                const float v = (u - s[i]) * G;
-                const float y = v + s[i];
-                s[i] = y + v;
-                u = y;
-            }
-            return u;
-        }
-    };
-}
 
 class Engine
 {
@@ -410,6 +273,17 @@ private:
             shapes[(size_t) i] = shapeFor (i, s.wave[(size_t) i]);
         }
         kbdTrack = (s.kbd1 ? 1.0f / 3.0f : 0.0f) + (s.kbd2 ? 2.0f / 3.0f : 0.0f);
+
+        // Where the smoothed controls are heading, and other values that only change per block.
+        targetCut = std::log2 (juce::jlimit (10.0f, 22000.0f, s.cutoffHz));
+        targetRes = s.emphasis / 10.0f;
+        targetVol = s.volume / 10.0f;
+        for (int i = 0; i < 3; ++i) targetLv[i] = s.on[(size_t) i] ? s.level[(size_t) i] / 10.0f : 0.0f;
+        targetNoise = s.noiseOn ? s.noiseLevel / 10.0f : 0.0f;
+        modMixAmt = s.modMix / 10.0f;
+        contourOct = (s.contour / 10.0f) * 5.0f;
+        fSustain = s.fSustain / 10.0f;
+        lSustain = s.lSustain / 10.0f;
         smoothCoef = dsp::onePoleCoef (0.004f, rate);
         bendCoef = dsp::onePoleCoef (0.01f, rate);
         driftCoef = dsp::onePoleCoef (1.5f, rate);
@@ -419,13 +293,6 @@ private:
     float renderSample (const EngineSettings& s) noexcept
     {
         // Parameter smoothing
-        const float targetCut = std::log2 (juce::jlimit (10.0f, 22000.0f, s.cutoffHz));
-        const float targetRes = s.emphasis / 10.0f;
-        const float targetVol = s.volume / 10.0f;
-        float targetLv[3];
-        for (int i = 0; i < 3; ++i) targetLv[i] = s.on[(size_t) i] ? s.level[(size_t) i] / 10.0f : 0.0f;
-        const float targetNoise = s.noiseOn ? s.noiseLevel / 10.0f : 0.0f;
-
         if (! smoothInit)
         {
             smCut = targetCut; smRes = targetRes; smVol = targetVol; smNoise = targetNoise;
@@ -450,42 +317,34 @@ private:
 
         // Noise
         const float white = rng.next();
-        pink0 = 0.99886f * pink0 + white * 0.0555179f;
-        pink1 = 0.99332f * pink1 + white * 0.0750759f;
-        pink2 = 0.96900f * pink2 + white * 0.1538520f;
-        pink3 = 0.86650f * pink3 + white * 0.3104856f;
-        pink4 = 0.55000f * pink4 + white * 0.5329522f;
-        pink5 = -0.7616f * pink5 - white * 0.0168980f;
-        const float pink = (pink0 + pink1 + pink2 + pink3 + pink4 + pink5 + pink6 + white * 0.5362f) * 0.2f;
-        pink6 = white * 0.115926f;
+        const float pink = pinkFilter.process (white);
         const float noise = s.pinkNoise ? pink : white * 0.6f;
 
         // Osc 3 first: it is also the modulation source.
         const float keyCV = keyPitch + smBend + s.tuneSemis;
         const float osc3Pitch = (s.osc3Ctrl ? keyCV : 60.0f + s.tuneSemis) + oscOffset[2] + drift[2] * 0.02f;
-        const float o3 = osc[2].process (midiToHz (osc3Pitch), rate, shapes[2]);
+        const float o3 = osc[2].process (dsp::midiToHz (osc3Pitch), rate, shapes[2]);
 
         // Modulation bus: Osc 3 <-> noise, scaled by the mod wheel.
-        const float mixAmt = s.modMix / 10.0f;
-        const float modSrc = (1.0f - mixAmt) * o3 + mixAmt * noise * 1.4f;
+        const float modSrc = (1.0f - modMixAmt) * o3 + modMixAmt * noise * 1.4f;
         const float wheel = juce::jmax (s.modWheel, midiWheel);
         const float pitchMod = s.oscMod ? modSrc * wheel * wheel * 12.0f : 0.0f;
         const float filterModOct = s.filterMod ? modSrc * wheel * 4.0f : 0.0f;
 
-        const float o1 = osc[0].process (midiToHz (keyCV + oscOffset[0] + pitchMod + drift[0] * 0.02f), rate, shapes[0]);
-        const float o2 = osc[1].process (midiToHz (keyCV + oscOffset[1] + pitchMod + drift[1] * 0.02f), rate, shapes[1]);
+        const float o1 = osc[0].process (dsp::midiToHz (keyCV + oscOffset[0] + pitchMod + drift[0] * 0.02f), rate, shapes[0]);
+        const float o2 = osc[1].process (dsp::midiToHz (keyCV + oscOffset[1] + pitchMod + drift[1] * 0.02f), rate, shapes[1]);
 
         // Mixer: about 1/2 of full scale per oscillator at "10"; three hot
         // oscillators overdrive the filter input like the original.
         const float mix = 0.5f * (o1 * smLv[0] + o2 * smLv[1] + o3 * smLv[2]) + 0.6f * noise * smNoise;
 
         // Contours
-        const float fe = fEnv.process (fA, fD, s.fSustain / 10.0f, fR);
-        const float le = lEnv.process (lA, lD, s.lSustain / 10.0f, lR);
+        const float fe = fEnv.process (fA, fD, fSustain, fR);
+        const float le = lEnv.process (lA, lD, lSustain, lR);
 
         // Filter cutoff in octaves
         const float cutOct = smCut
-                           + (s.contour / 10.0f) * 5.0f * fe
+                           + contourOct * fe
                            + kbdTrack * (keyPitch + smBend - 60.0f) / 12.0f
                            + filterModOct;
         const float fc = juce::jlimit (8.0f, rate * 0.42f, std::exp2 (cutOct));
@@ -499,8 +358,6 @@ private:
         const float y = filtered * (1.0f + 0.35f * k) * le;
         return y * smVol * smVol * 1.6f;
     }
-
-    static float midiToHz (float note) noexcept { return 440.0f * std::exp2 ((note - 69.0f) / 12.0f); }
 
     // ---------------------------------------------------------------- state
     float hostRate = 44100.0f, rate = 88200.0f;
@@ -527,7 +384,9 @@ private:
     bool smoothInit = false;
     float smCut = 9.0f, smRes = 0.0f, smVol = 0.0f, smNoise = 0.0f, smLv[3] {};
     float drift[3] {};
-    float pink0 = 0, pink1 = 0, pink2 = 0, pink3 = 0, pink4 = 0, pink5 = 0, pink6 = 0;
+    dsp::PinkFilter pinkFilter;
+    float targetCut = 9.0f, targetRes = 0.0f, targetVol = 0.0f, targetLv[3] {}, targetNoise = 0.0f;
+    float modMixAmt = 0.0f, contourOct = 0.0f, fSustain = 0.0f, lSustain = 0.0f;
     float dcX = 0, dcY = 0, refPhase = 0;
 };
 }
