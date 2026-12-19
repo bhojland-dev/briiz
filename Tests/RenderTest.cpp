@@ -281,7 +281,7 @@ int main (int argc, char** argv)
     // 9. Every preset: finite, audible, never clipping hard. Also build the demo.
     TestProcessor proc;
     briiz::SettingsReader reader (proc.state);
-    std::vector<float> demo;
+    std::vector<float> demo, presetPeaks;
     const int riff[] { 36, 36, 48, 36, 39, 41, 43, 46 };
     for (int p = 0; p < (int) briiz::factoryPresets().size(); ++p)
     {
@@ -301,8 +301,17 @@ int main (int argc, char** argv)
         const auto& name = briiz::factoryPresets()[(size_t) p].name;
         check (finite (x) && peak (x) > 0.05f && peak (x) <= 1.0f,
                "Preset '" + name + "': peak " + juce::String (peak (x), 3) + ", rms " + juce::String (rms (x), 3));
+        presetPeaks.push_back (peak (x));
         demo.insert (demo.end(), x.begin(), x.end());
         demo.insert (demo.end(), (size_t) (0.3 * sr), 0.0f);
+    }
+
+    // 10. Output level: the presets come out at a healthy level with VOLUME as the preset sets it.
+    {
+        std::sort (presetPeaks.begin(), presetPeaks.end());
+        const float median = presetPeaks[presetPeaks.size() / 2];
+        check (median > 0.5f, "Presets are loud enough: median peak " + juce::String (median, 3) + " ("
+                              + juce::String (juce::Decibels::gainToDecibels (median), 1) + " dB)");
     }
 
     if (argc > 1)

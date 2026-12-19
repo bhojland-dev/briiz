@@ -74,6 +74,10 @@ namespace dsp
         return 1.0f - std::exp (-1.0f / (std::max (seconds, 1.0e-5f) * sampleRate));
     }
 
+    // Output gain: a preset at the default VOLUME peaks around -4 dBFS, like a hardware synth
+    // into a line input. Before 0.4.1 it came out about 4 dB lower.
+    inline constexpr float outputGain = 1.6f;
+
     // Fast enough, accurate tanh-style soft clipper.
     inline float softClip (float x) noexcept
     {
@@ -478,7 +482,7 @@ private:
 
         // Passband drops as emphasis rises (as on the hardware); partly made up here.
         const float y = filtered * (1.0f + 0.35f * k) * le;
-        return y * smVol * smVol * 1.6f;
+        return y * smVol * smVol * 1.6f * dsp::outputGain;
     }
 
     static float midiToHz (float note) noexcept { return 440.0f * std::exp2 ((note - 69.0f) / 12.0f); }
