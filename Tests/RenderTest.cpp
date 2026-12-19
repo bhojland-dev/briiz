@@ -25,17 +25,17 @@ struct Event { double time; juce::MidiMessage msg; };
 
 // Renders `seconds` of mono audio while sending the given events.
 std::vector<float> render (briiz::Engine& engine, const briiz::EngineSettings& s,
-                           std::vector<Event> events, double seconds)
+                           std::vector<Event> events, double seconds, int block = blockSize)
 {
     std::vector<float> out;
     const int total = (int) (seconds * sr);
-    juce::AudioBuffer<float> buf (2, blockSize);
+    juce::AudioBuffer<float> buf (2, block);
     size_t next = 0;
     std::sort (events.begin(), events.end(), [] (auto& a, auto& b) { return a.time < b.time; });
 
-    for (int pos = 0; pos < total; pos += blockSize)
+    for (int pos = 0; pos < total; pos += block)
     {
-        const int n = std::min (blockSize, total - pos);
+        const int n = std::min (block, total - pos);
         buf.setSize (2, n, false, false, true);
         buf.clear();
         juce::MidiBuffer midi;
@@ -312,6 +312,25 @@ int main (int argc, char** argv)
         const float median = presetPeaks[presetPeaks.size() / 2];
         check (median > 0.5f, "Presets are loud enough: median peak " + juce::String (median, 3) + " ("
                               + juce::String (juce::Decibels::gainToDecibels (median), 1) + " dB)");
+    }
+
+    // 11. A host that sends a bigger block than it announced gets the same sound, not a crash.
+    {
+        auto s = plain();
+        s.emphasis = 6.0f; s.cutoffHz = 900.0f; s.contour = 6.0f; s.fDecay = 0.3f;
+        const std::vector<Event> ev { { 0.0, on (48) }, { 0.13, on (55) }, { 0.29, off (48) }, { 0.41, off (55) } };
+        // Fresh engines: reset() keeps the analog drift and noise generators running.
+        briiz::Engine a, b;
+        a.prepare (sr, blockSize);
+        b.prepare (sr, blockSize);
+        auto normal = render (a, s, ev, 0.6);
+        auto big = render (b, s, ev, 0.6, blockSize * 4 + 37);
+        float maxDiff = normal.size() == big.size() ? 0.0f : 1.0f;
+        for (size_t i = 0; i < std::min (normal.size(), big.size()); ++i)
+            maxDiff = std::max (maxDiff, std::abs (normal[i] - big[i]));
+        // The oversampler's filters round a little differently with other block lengths.
+        check (maxDiff < 1.0e-6f, "Blocks bigger than announced render the same sound (largest difference "
+                                  + juce::String (maxDiff, 9) + ")");
     }
 
     if (argc > 1)

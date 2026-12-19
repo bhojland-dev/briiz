@@ -372,6 +372,20 @@ void Keys::paint (juce::Graphics& g)
     }
 }
 
+// ============================================================================ backdrop
+Backdrop::Backdrop (const juce::Image& im) : image (im)
+{
+    setOpaque (true);
+    setInterceptsMouseClicks (false, false);
+    setBufferedToImage (true);   // drawn once per window size, then only copied
+}
+
+void Backdrop::paint (juce::Graphics& g)
+{
+    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+    g.drawImage (image, getLocalBounds().toFloat());
+}
+
 // ============================================================================ panel
 Panel::Panel (BriizProcessor& p)
     : proc (p), background (loadImage ("panel.jpg")), keys (p.keyboardState, background)
@@ -380,6 +394,11 @@ Panel::Panel (BriizProcessor& p)
     setSize (designWidth, designHeight);
     setOpaque (true);
 
+    backdrop.setBounds (getLocalBounds());
+    addAndMakeVisible (backdrop);
+    overlay.setBounds (getLocalBounds());
+    addAndMakeVisible (overlay);
+
     for (const auto& k : geometry::knobs)
     {
         auto knob = std::make_unique<Knob> (proc.state, k);
@@ -387,7 +406,7 @@ Panel::Panel (BriizProcessor& p)
         if (k.hasValue)
         {
             const auto area = valueArea (k);
-            knob->onValueChange = [this, area] { repaint (area); };
+            knob->onValueChange = [this, area] { overlay.repaint (area); };
         }
         addAndMakeVisible (*knob);
         knobs.push_back (std::move (knob));
@@ -431,11 +450,11 @@ juce::Rectangle<int> Panel::valueArea (const geometry::Knob& k) const
 
 void Panel::refreshPreset()
 {
-    const int change = proc.getPresetChangeCount();
+    const int change = proc.presets.getChangeCount();
     if (change != shownPresetChange)
     {
         shownPresetChange = change;
-        repaint (presetArea());
+        overlay.repaint (presetArea());
     }
 }
 
@@ -444,11 +463,8 @@ juce::Rectangle<int> Panel::presetArea() const
     return toInt (geometry::presetBox).expanded (4);
 }
 
-void Panel::paint (juce::Graphics& g)
+void Panel::paintOverlay (juce::Graphics& g)
 {
-    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-    g.drawImage (background, getLocalBounds().toFloat());
-
     // Orange read-outs under the knobs, on the tilted panel.
     for (const auto& knob : knobs)
     {
@@ -471,7 +487,7 @@ void Panel::paint (juce::Graphics& g)
         g.setColour (juce::Colour (geometry::presetColour));
         g.setFont (panelFont (geometry::presetTextSize, true, 0.0f));
         const float h = geometry::presetTextSize * 1.4f;
-        g.drawText (proc.getPresetName(), juce::Rectangle<float> (0.0f, -h * 0.5f, 160.0f, h),
+        g.drawText (proc.presets.getName(), juce::Rectangle<float> (0.0f, -h * 0.5f, 160.0f, h),
                     juce::Justification::centredLeft, true);
     }
 }
@@ -484,9 +500,9 @@ namespace
 
 void Panel::showPresetMenu()
 {
-    using Kind = BriizProcessor::PresetKind;
-    const auto kind = proc.getPresetKind();
-    const auto current = proc.getPresetName();
+    using Kind = PresetManager::Kind;
+    const auto kind = proc.presets.getKind();
+    const auto current = proc.presets.getName();
 
     juce::PopupMenu menu;
     menu.setLookAndFeel (&lnf);
@@ -503,7 +519,7 @@ void Panel::showPresetMenu()
     if (files.isEmpty())
         menu.addItem (juce::PopupMenu::Item ("No saved presets yet").setEnabled (false));
 
-    const bool userPresetShown = proc.currentUserPresetFile().existsAsFile();
+    const bool userPresetShown = proc.presets.currentFile().existsAsFile();
     menu.addSeparator();
     menu.addItem (saveAsId, juce::String::fromUTF8 ("Save As\u2026"));
     menu.addItem (renameId, juce::String::fromUTF8 ("Rename\u2026"), userPresetShown);
@@ -519,10 +535,10 @@ void Panel::showPresetMenu()
 
         if (id >= userBaseId && id - userBaseId < files.size())
         {
-            if (! self.proc.loadUserPreset (files[id - userBaseId]))
-                self.openDialog ({ "Can't open the preset",
-                                   "\"" + files[id - userBaseId].getFileNameWithoutExtension() + "\" could not be read.",
-                                   "OK", false, {}, [] (const juce::String&) { return juce::String(); } });
+            const auto& file = files[id - userBaseId];
+            if (! self.proc.presets.load (file))
+                self.openDialog (Dialog::Options::notice ("Can't open the preset",
+                                                           "\"" + file.getFileNameWithoutExtension() + "\" could not be read."));
         }
         else if (id == saveAsId)   self.saveAs();
         else if (id == renameId)   self.rename();
@@ -536,102 +552,83 @@ void Panel::showPresetMenu()
 
 namespace
 {
-    // The user preset with this name, in any capitals (on a Mac they are the same file).
-    juce::File existingPreset (const juce::String& name)
-    {
-        for (const auto& f : userPresets::list())
-            if (f.getFileNameWithoutExtension().equalsIgnoreCase (name))
-                return f;
-        return {};
-    }
-
     juce::String quoted (const juce::String& name)
     {
         return juce::String::fromUTF8 ("\u201c") + name + juce::String::fromUTF8 ("\u201d");
     }
+
+    constexpr auto noName = "Type a name for the preset.";
+}
+
+void Panel::showProblem (const juce::String& title, const juce::Result& result)
+{
+    if (result.failed())
+        openDialog (Dialog::Options::notice (title, result.getErrorMessage()));
+    refreshPreset();
+}
+
+void Panel::replaceIfAllowed (const juce::File& existing, std::function<void()> action)
+{
+    if (! existing.existsAsFile())
+    {
+        action();
+        return;
+    }
+    openDialog (Dialog::Options::confirm ("Replace preset?",
+                                          "A preset called " + quoted (existing.getFileNameWithoutExtension())
+                                              + " already exists. Do you want to replace it?",
+                                          "Replace", std::move (action)));
 }
 
 void Panel::saveAs()
 {
-    using Kind = BriizProcessor::PresetKind;
-    const auto start = proc.getPresetKind() == Kind::none ? juce::String() : proc.getPresetName();
+    const auto start = proc.presets.getKind() == PresetManager::Kind::none ? juce::String() : proc.presets.getName();
 
-    openDialog ({ "Save preset", "Give your sound a name.", "Save", true, start,
-                  [this] (const juce::String& typed) -> juce::String
+    openDialog (Dialog::Options::askName ("Save preset", "Give your sound a name.", "Save", start,
+                                          [this] (const juce::String& typed) -> juce::String
     {
         const auto name = userPresets::cleanName (typed);
         if (name.isEmpty())
-            return "Type a name for the preset.";
+            return noName;
 
-        auto save = [this, name]
+        replaceIfAllowed (userPresets::find (name), [this, name]
         {
-            const auto result = proc.saveUserPreset (name);
-            if (result.failed())
-                openDialog ({ "Can't save the preset", result.getErrorMessage(), "OK", false, {},
-                              [] (const juce::String&) { return juce::String(); } });
-            refreshPreset();
-        };
-
-        if (const auto existing = existingPreset (name); existing.existsAsFile())
-        {
-            openDialog ({ "Replace preset?", "A preset called " + quoted (existing.getFileNameWithoutExtension())
-                                               + " already exists. Do you want to replace it?",
-                          "Replace", false, {}, [save] (const juce::String&) { save(); return juce::String(); } });
-            return {};
-        }
-
-        save();
+            showProblem ("Can't save the preset", proc.presets.save (name));
+        });
         return {};
-    } });
+    }));
 }
 
 void Panel::rename()
 {
-    const auto from = proc.getPresetName();
-    openDialog ({ "Rename preset", {}, "Rename", true, from,
-                  [this, from] (const juce::String& typed) -> juce::String
+    const auto from = proc.presets.getName();
+    openDialog (Dialog::Options::askName ("Rename preset", {}, "Rename", from,
+                                          [this, from] (const juce::String& typed) -> juce::String
     {
         const auto name = userPresets::cleanName (typed);
         if (name.isEmpty())
-            return "Type a name for the preset.";
+            return noName;
         if (name == from)
             return {};
 
-        auto doRename = [this, name]
-        {
-            const auto result = proc.renameUserPreset (name);
-            if (result.failed())
-                openDialog ({ "Can't rename the preset", result.getErrorMessage(), "OK", false, {},
-                              [] (const juce::String&) { return juce::String(); } });
-            refreshPreset();
-        };
-
         // Another preset already has the name (only the capitals changing is fine).
-        if (const auto existing = existingPreset (name); existing.existsAsFile() && ! name.equalsIgnoreCase (from))
+        const auto existing = name.equalsIgnoreCase (from) ? juce::File() : userPresets::find (name);
+        replaceIfAllowed (existing, [this, name]
         {
-            openDialog ({ "Replace preset?", "A preset called " + quoted (existing.getFileNameWithoutExtension())
-                                               + " already exists. Do you want to replace it?",
-                          "Replace", false, {}, [doRename] (const juce::String&) { doRename(); return juce::String(); } });
-            return {};
-        }
-
-        doRename();
+            showProblem ("Can't rename the preset", proc.presets.rename (name));
+        });
         return {};
-    } });
+    }));
 }
 
 void Panel::remove()
 {
-    openDialog ({ "Delete preset?", "Do you want to delete " + quoted (proc.getPresetName()) + "? It is moved to the Trash.",
-                  "Delete", false, {}, [this] (const juce::String&) -> juce::String
+    openDialog (Dialog::Options::confirm ("Delete preset?",
+                                          "Do you want to delete " + quoted (proc.presets.getName()) + "? It is moved to the Trash.",
+                                          "Delete", [this]
     {
-        const auto result = proc.deleteUserPreset();
-        if (result.failed())
-            openDialog ({ "Can't delete the preset", result.getErrorMessage(), "OK", false, {},
-                          [] (const juce::String&) { return juce::String(); } });
-        refreshPreset();
-        return {};
-    } });
+        showProblem ("Can't delete the preset", proc.presets.remove());
+    }));
 }
 
 void Panel::openDialog (Dialog::Options options)
@@ -655,6 +652,40 @@ void Panel::closeDialog (Dialog* which)
 }
 
 // ============================================================================ dialog
+Dialog::Options Dialog::Options::notice (const juce::String& title, const juce::String& message)
+{
+    Options o;
+    o.title = title;
+    o.message = message;
+    o.okText = "OK";
+    o.canCancel = false;
+    return o;
+}
+
+Dialog::Options Dialog::Options::confirm (const juce::String& title, const juce::String& message,
+                                          const juce::String& okText, std::function<void()> action)
+{
+    Options o;
+    o.title = title;
+    o.message = message;
+    o.okText = okText;
+    o.onOk = [action = std::move (action)] (const juce::String&) { action(); return juce::String(); };
+    return o;
+}
+
+Dialog::Options Dialog::Options::askName (const juce::String& title, const juce::String& message, const juce::String& okText,
+                                          const juce::String& start, std::function<juce::String (const juce::String&)> onOk)
+{
+    Options o;
+    o.title = title;
+    o.message = message;
+    o.okText = okText;
+    o.asksForName = true;
+    o.name = start;
+    o.onOk = std::move (onOk);
+    return o;
+}
+
 Dialog::Dialog (Options o, std::function<void (Dialog*)> closeFn)
     : options (std::move (o)), close (std::move (closeFn))
 {
@@ -680,8 +711,7 @@ Dialog::Dialog (Options o, std::function<void (Dialog*)> closeFn)
     okButton.onClick = [this] { ok(); };
     cancelButton.onClick = [this] { close (this); };
 
-    // A message box with only one answer has no Cancel.
-    if (options.asksForName || options.okText != "OK")
+    if (options.canCancel)
         addAndMakeVisible (cancelButton);
     addAndMakeVisible (okButton);
 }

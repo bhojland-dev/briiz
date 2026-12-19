@@ -54,6 +54,7 @@ target_sources(Briiz PRIVATE
   Source/PluginEditor.cpp
   Source/Parameters.cpp
   Source/Presets.cpp
+  Source/PresetManager.cpp
   Source/UserPresets.cpp)
 
 target_compile_definitions(Briiz PUBLIC
