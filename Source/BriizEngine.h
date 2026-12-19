@@ -212,8 +212,9 @@ public:
 
         oversampler = std::make_unique<juce::dsp::Oversampling<float>> (
             1, 1, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
-        oversampler->initProcessing ((size_t) maxBlockSize);
-        scratch.setSize (1, maxBlockSize);
+        maxBlock = juce::jmax (1, maxBlockSize);
+        oversampler->initProcessing ((size_t) maxBlock);
+        scratch.setSize (1, maxBlock);
         reset();
     }
 
@@ -242,37 +243,58 @@ public:
     void process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi, const EngineSettings& s)
     {
         const int numSamples = buffer.getNumSamples();
-        if (numSamples == 0 || oversampler == nullptr)
+        if (numSamples == 0 || oversampler == nullptr || buffer.getNumChannels() == 0)
             return;
 
-        scratch.setSize (1, numSamples, false, false, true);
-        scratch.clear();
-        juce::dsp::AudioBlock<float> hostBlock (scratch);
+        updateBlockConstants (s);
+
+        // A host should never send more samples than it announced in prepare(), but if one does,
+        // the block is rendered in pieces of that size: the oversampler and the scratch buffer
+        // are only that big, and nothing may be allocated on the audio thread.
+        auto midiIt = midi.cbegin();
+        for (int start = 0; start < numSamples; start += maxBlock)
+        {
+            const int n = juce::jmin (maxBlock, numSamples - start);
+            renderChunk (buffer, start, n, midiIt, midi.cend(), s);
+        }
+        // Events stamped past the end of the block still count (as before).
+        for (; midiIt != midi.cend(); ++midiIt)
+            handleMidi ((*midiIt).getMessage());
+
+        for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
+            buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
+    }
+
+private:
+    // ---------------------------------------------------------------- per chunk
+    // Renders samples [start, start + n) of channel 0; n is at most maxBlock.
+    void renderChunk (juce::AudioBuffer<float>& buffer, int start, int n,
+                      juce::MidiBufferIterator& midiIt, juce::MidiBufferIterator midiEnd,
+                      const EngineSettings& s)
+    {
+        auto hostBlock = juce::dsp::AudioBlock<float> (scratch).getSubBlock (0, (size_t) n);
+        hostBlock.clear();
         auto up = oversampler->processSamplesUp (hostBlock);
         float* out = up.getChannelPointer (0);
         const int upSamples = (int) up.getNumSamples();
 
-        updateBlockConstants (s);
-
-        auto midiIt = midi.cbegin();
         for (int i = 0; i < upSamples; ++i)
         {
-            const int hostPos = i >> 1;
-            while (midiIt != midi.cend() && (*midiIt).samplePosition <= hostPos && (i & 1) == 0)
+            const int hostPos = start + (i >> 1);
+            while (midiIt != midiEnd && (*midiIt).samplePosition <= hostPos && (i & 1) == 0)
             {
                 handleMidi ((*midiIt).getMessage());
                 ++midiIt;
             }
             out[i] = renderSample (s);
         }
-        while (midiIt != midi.cend()) { handleMidi ((*midiIt).getMessage()); ++midiIt; }
 
         oversampler->processSamplesDown (hostBlock);
 
-        // DC blocker, A-440 reference tone, copy to all outputs.
+        // DC blocker, A-440 reference tone.
         const float* mono = scratch.getReadPointer (0);
-        auto* L = buffer.getWritePointer (0);
-        for (int i = 0; i < numSamples; ++i)
+        auto* L = buffer.getWritePointer (0, start);
+        for (int i = 0; i < n; ++i)
         {
             float y = mono[i];
             const float dc = y - dcX + 0.9995f * dcY;
@@ -286,11 +308,8 @@ public:
             }
             L[i] = dsp::softClip (y);
         }
-        for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
-            buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
     }
 
-private:
     // ---------------------------------------------------------------- MIDI
     void handleMidi (const juce::MidiMessage& m)
     {
@@ -486,7 +505,8 @@ private:
     // ---------------------------------------------------------------- state
     float hostRate = 44100.0f, rate = 88200.0f;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
-    juce::AudioBuffer<float> scratch;
+    juce::AudioBuffer<float> scratch;   // maxBlock samples, mono
+    int maxBlock = 512;
 
     std::array<dsp::Oscillator, 3> osc;
     std::array<dsp::Shape, 3> shapes {};
