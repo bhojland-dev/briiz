@@ -356,7 +356,7 @@ private:
 
         // Passband drops as emphasis rises (as on the hardware); partly made up here.
         const float y = filtered * (1.0f + 0.35f * k) * le;
-        return y * smVol * smVol * 1.6f;
+        return y * smVol * smVol * 1.6f * dsp::outputGain;
     }
 
     // ---------------------------------------------------------------- state

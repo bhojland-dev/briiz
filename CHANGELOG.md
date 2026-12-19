@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+- Louder: Briiz now plays about 4 dB louder, so it is easier to hear when you use the Briiz app on its own with a MIDI keyboard. The sound is otherwise unchanged, and the output stage still keeps it from clipping.
+- Songs you already made with Briiz will also play louder, so you may want to turn its track down a little.
+
 ## 0.4.0
 - Save and name your own presets. Click the preset name and choose **Save As…**. Your presets are listed under **User** in the same menu, where you can also rename and delete them.
 - Your presets are stored in `~/Library/Audio/Presets/Briiz`, so GarageBand, other music apps and the Briiz app all see the same ones.

@@ -12,6 +12,10 @@ namespace briiz::dsp
         return 1.0f - std::exp (-1.0f / (std::max (seconds, 1.0e-5f) * sampleRate));
     }
 
+    // Output gain: a preset at the default VOLUME peaks around -4 dBFS, like a hardware synth
+    // into a line input. Before 0.4.1 it came out about 4 dB lower.
+    inline constexpr float outputGain = 1.6f;
+
     // Fast enough, accurate tanh-style soft clipper.
     inline float softClip (float x) noexcept
     {
